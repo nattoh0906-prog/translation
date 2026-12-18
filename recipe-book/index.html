@@ -155,6 +155,18 @@ body.cooking header.top{display:none}
 .ckl input:checked~span{text-decoration:line-through;color:var(--mute)}
 .ckn{position:sticky;bottom:0;display:flex;gap:10px;padding:12px 0 max(14px,env(safe-area-inset-bottom,0px));background:var(--bg);border-top:1.5px solid var(--line)}
 .ckn .btn{flex:1;min-height:56px;font-size:18px}
+
+.uses{margin-top:8px;font-size:14px;color:var(--mute)}
+.uses span{display:inline-block;margin-right:12px}
+.uses b{color:var(--ink);font-weight:700}
+.uses .ugrp em{font-style:normal;font-weight:700;color:var(--redink);margin-right:8px}
+.cku{display:flex;flex-direction:column;gap:10px;margin:0 0 14px}
+.cku .uitems{display:flex;flex-wrap:wrap;gap:8px}
+.cku .uitems span{background:var(--sun);color:var(--sunink);border-radius:999px;padding:6px 14px;font-size:17px}
+.cku .ugrp{background:var(--soft);border-radius:14px;padding:10px 14px;display:flex;flex-wrap:wrap;gap:4px 16px;font-size:18px}
+.cku .ugrp span{background:none;padding:0;border-radius:0;color:var(--ink);font-size:18px}
+.cku .ugrp em{font-style:normal;font-weight:700;color:#fff;background:var(--red);border-radius:8px;padding:0 10px;margin-right:4px}
+.cku b{font-weight:700}
 </style>
 </head>
 <body>
@@ -367,7 +379,7 @@ function renderRecipe(id){
     const orig = f === 1 && i.orig ? `<span class="o">元の表記：${esc(i.orig)}</span>` : '';
     return head + `<li><span class="n">${esc(i.name)}${i.note?` <span class="meta">（${esc(i.note)}）</span>`:''}</span><span class="a">${esc(amountText(i,f))}${orig}</span></li>`;
   }).join('');
-  const steps = (r.steps||[]).map((s,si) => `<li><div>${esc(s.text)}</div>
+  const steps = (r.steps||[]).map((s,si) => `<li><div>${esc(cleanStep(r, s.text))}</div>${usesHTML(r, s, f, false)}
     ${(s.images||[]).length ? `<div class="pics">${s.images.map(im=>`<button data-img="${esc(imgUrl(im))}" aria-label="写真を大きく見る"><img src="${esc(imgUrl(im))}" alt="手順${si+1}の写真" loading="lazy"></button>`).join('')}</div>` : ''}
     ${r.videoUrl && s.t != null && s.t !== '' ? `<a class="vid" href="${esc(ytLink(r.videoUrl, s.t))}" target="_blank" rel="noopener">▶ 動画の ${esc(mmss(+s.t))} から見る</a>` : ''}</li>`).join('');
   const src = safeLink(r.sourceUrl), vid = safeLink(r.videoUrl);
@@ -464,7 +476,7 @@ function blankRecipe(){ return {id:'', title:'', category:'主菜', servings:2, 
 const PROMPT = `あなたは料理レシピを整理するアシスタントです。下の「入力」（ChatGPTの回答、Webサイトの文章、YouTubeの概要欄など）と添付画像から、レシピを1つ読み取り、日本語のJSONだけを返してください。説明文は不要です。
 
 出力の形（この形のJSONオブジェクト1つ）:
-{"title":"料理名","servings":2,"category":"主菜","tags":["鶏肉","玉ねぎ"],"time":"20分","ingredients":[{"name":"醤油","amount":1,"unit":"大さじ","group":"A","note":"","orig":"18g"}],"steps":[{"text":"手順の文","images":[0],"t":null}],"cover":null}
+{"title":"料理名","servings":2,"category":"主菜","tags":["鶏肉","玉ねぎ"],"time":"20分","ingredients":[{"name":"醤油","amount":1,"unit":"大さじ","group":"A","note":"","orig":"18g"}],"steps":[{"text":"手順の文","uses":["牛肉"],"images":[0],"t":null}],"cover":null}
 
 ルール:
 - 外国語のレシピは自然な日本語にする。
@@ -478,6 +490,8 @@ const PROMPT = `あなたは料理レシピを整理するアシスタントで�
 - 「A」「B」などの合わせ調味料のまとまりは group に書く。なければ空文字。
 - note は「みじん切り」「室温に戻す」など材料の補足。
 - steps: 元の手順の意味を変えずに、1手順1〜3文で分かりやすく。切り方の厚さや火加減、時間は省かない。
+- 手順の文には材料の分量を書かない（「牛肉120g」ではなく「牛肉」。分量は材料表から人数に合わせて表示する）。材料名は ingredients の name と同じ書き方にする。合わせ調味料は「A」のように group 名で書く。
+- uses: その手順で使う材料の name の配列（group で書いた材料は含めなくてよい）。
 - 画像は 0 から始まる番号で添付順に並んでいる。手順の様子が写っている画像は、その手順の images に番号を入れる。完成した料理の写真は cover に番号を入れる。レシピの文字が写ったスクショは読み取りに使い、images には入れない。
 - t: YouTube の概要欄などに「1:23 キャベツを切る」のような時刻があれば、その手順の秒数（83）。なければ null。
 - 入力にレシピが見つからなければ {"error":"理由"} を返す。
@@ -516,7 +530,7 @@ function fromAI(o, sent, extra){
   const used = new Set();
   const steps = (Array.isArray(o.steps) ? o.steps : []).map(s => {
     const imgs = (Array.isArray(s?.images) ? s.images : []).map(pick).filter(x => x && !used.has(x) && used.add(x));
-    return {text: String(s?.text ?? s ?? ''), images: imgs, t: num(s?.t)};
+    return {text: String(s?.text ?? s ?? ''), uses: (Array.isArray(s?.uses) ? s.uses : []).map(String).slice(0,30), images: imgs, t: num(s?.t)};
   });
   if (!steps.length) steps.push({text:'', images:[], t:''});
   let cover = pick(o.cover);
@@ -643,7 +657,7 @@ async function saveDraft(){
       id, title: d.title.trim(), category: d.category, servings: +d.servings || 2, tags: d.tags || [], time: d.time || '',
       ingredients: d.ingredients.filter(i => i.name.trim()).map(i => ({name:i.name.trim(), amount: i.amount === '' || isNaN(+i.amount) ? null : +i.amount,
         unit: i.unit || '', group: (i.group||'').trim(), note: (i.note||'').trim(), orig: i.orig || ''})),
-      steps: d.steps.filter(s => s.text.trim() || s.images.length).map(s => ({text: s.text.trim(), images: s.images.map(fix), t: s.t === '' || s.t == null ? null : +s.t})),
+      steps: d.steps.filter(s => s.text.trim() || s.images.length).map(s => ({text: s.text.trim(), uses: s.uses || [], images: s.images.map(fix), t: s.t === '' || s.t == null ? null : +s.t})),
       cover: fix(d.coverImg) || null, sourceUrl: (d.sourceUrl||'').trim(), videoUrl: (d.videoUrl||'').trim(),
       memo: old ? old.memo || '' : d.memo || '', rating: old ? old.rating || 0 : d.rating || 0, logs: old ? clone(old.logs || []) : [],
       createdAt: old?.createdAt || d.createdAt || Date.now()
@@ -831,10 +845,9 @@ function renderCook(id){
         return head + `<li><label><input type="checkbox" data-k="${k}" ${cook.checks[k]?'checked':''}><span class="n">${esc(ing.name)}</span><span class="a">${esc(amountText(ing,f))}</span></label></li>`; }).join('')}</ul>`;
   } else if (cook.i <= n) {
     const s = steps[cook.i-1];
-    const used = (r.ingredients||[]).filter(ing => { const nm = normName(ing.name); return nm.length > 0 && s.text.includes(nm); });
     body = `<div class="ckno">手順 ${cook.i}<span> / ${n}</span></div>
-      <p class="ckt">${esc(s.text)}</p>
-      ${used.length ? `<p class="cku">${used.map(ing => `<span>${esc(ing.name)} ${esc(amountText(ing,f))}</span>`).join('')}</p>` : ''}
+      <p class="ckt">${esc(cleanStep(r, s.text))}</p>
+      ${usesHTML(r, s, f, true)}
       ${(s.images||[]).length ? `<div class="pics">${s.images.map(im => `<button data-img="${esc(imgUrl(im))}" aria-label="写真を大きく見る"><img src="${esc(imgUrl(im))}" alt="手順${cook.i}の写真"></button>`).join('')}</div>` : ''}
       ${r.videoUrl && s.t != null && s.t !== '' ? `<a class="vid" href="${esc(ytLink(r.videoUrl, s.t))}" target="_blank" rel="noopener">▶ 動画の ${esc(mmss(+s.t))} から見る</a>` : ''}`;
   } else {
@@ -870,6 +883,43 @@ addEventListener('keydown', e => {
   if (e.key === 'ArrowLeft') V.querySelector('#ckPrev')?.click();
 });
 
+
+/* ---------- ingredients used in a step ---------- */
+const SYN = [['生姜','しょうが','ショウガ'],['にんにく','ニンニク','大蒜'],['玉ねぎ','たまねぎ','玉葱','タマネギ'],['人参','にんじん','ニンジン'],['醤油','しょうゆ','しょう油'],['味噌','みそ'],['砂糖','さとう'],['卵','たまご','玉子'],['ねぎ','ネギ','葱'],['胡椒','こしょう','コショウ'],['ごま油','胡麻油'],['しいたけ','椎茸'],['じゃがいも','ジャガイモ'],['豆腐','とうふ'],['大根','だいこん']];
+const reEsc = t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+function keysOf(name){
+  const n = normName(name); if (!n) return [];
+  const ks = new Set([n]);
+  const base = n.replace(/(こま切れ|細切れ|切り落とし|薄切り|厚切り|ひき|挽き|合い挽き|バラ|もも|むね|ロース|肩|ブロック|スライス|チューブ|すりおろし)/g, '');
+  if (base.length >= 2 && base !== n) ks.add(base);
+  for (const k of [...ks]) for (const g of SYN) { const w = g.find(x => k.includes(x)); if (w) g.forEach(x => ks.add(k.replace(w, x))); }
+  return [...ks].sort((a,b) => b.length - a.length);
+}
+const FW = c => String.fromCharCode(c.charCodeAt(0) + 0xFEE0);
+function groupIn(text, g){
+  if (/^[A-Za-z]$/.test(g)) return new RegExp(`(^|[^A-Za-zＡ-Ｚａ-ｚ])(${g}|${FW(g)})(?![A-Za-zＡ-Ｚａ-ｚ])`).test(text);
+  return text.includes(g);
+}
+function stepUses(r, s){
+  const ings = r.ingredients || [], text = s.text || '', named = new Set((s.uses||[]).map(normName));
+  const groups = [...new Set(ings.map(i => i.group).filter(Boolean))].filter(g => groupIn(text, g));
+  const inG = i => i.group && groups.includes(i.group);
+  const items = ings.filter(i => !inG(i) && (named.has(normName(i.name)) || keysOf(i.name).some(k => text.includes(k))));
+  return {groups: groups.map(g => ({g, items: ings.filter(i => i.group === g)})), items};
+}
+const QTY = '\\s*[（(]?\\s*(?:大さじ|小さじ|カップ)?\\s*[0-9０-９]+(?:[.．/／][0-9０-９]+)?(?:と[0-9０-９]+[/／][0-9０-９]+)?\\s*(?:g|ｇ|kg|ml|mL|cc|個|本|枚|片|かけ|束|袋|パック|切れ|合|杯)?\\s*[)）]?';
+function cleanStep(r, text){
+  let t = text || '';
+  const ks = [...new Set((r.ingredients||[]).flatMap(i => keysOf(i.name)))].sort((a,b) => b.length - a.length);
+  for (const k of ks) t = t.replace(new RegExp(`(${reEsc(k)})${QTY}`, 'g'), '$1');
+  return t;
+}
+function usesHTML(r, s, f, big){
+  const u = stepUses(r, s);
+  if (!u.groups.length && !u.items.length) return '';
+  const one = i => `<span>${esc(i.name)} <b>${esc(amountText(i, f))}</b></span>`;
+  return `<div class="${big ? 'cku' : 'uses'}">${u.groups.map(x => `<div class="ugrp"><em>${esc(x.g)}</em>${x.items.map(one).join('')}</div>`).join('')}${u.items.length ? `<div class="uitems">${u.items.map(one).join('')}</div>` : ''}</div>`;
+}
 /* ---------- start ---------- */
 async function start(){
   render();
