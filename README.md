@@ -1,10 +1,11 @@
-# X-Clash 翻訳アシスタント
+# わたしのレシピ帳
 
-X-Clash のゲームチャット、Discord、同盟アナウンス、国王メールを翻訳し、日本語への全文逆訳で確認できる ChatGPT の「マイ GPT」です。
-ChatGPT Plus の範囲で動くので、追加費用はかかりません。
+自分専用のレシピ帳ページです。Claude の中で動きます。
 
-- 作り方・使い方 → [gpt/setup-guide.md](gpt/setup-guide.md)
-- GPT に貼る指示文 → [gpt/instructions.md](gpt/instructions.md)
-- 用語集（ナレッジ） → [gpt/glossary.md](gpt/glossary.md)
-- 動作チェック → [gpt/test-cases.md](gpt/test-cases.md)
-- 設計書 → [docs/design.md](docs/design.md)
+- ChatGPT・Web サイト・YouTube のレシピを貼り付けると、AI が材料と手順に整理
+- 人数の切り替え（基本は2人前。調味料は大さじ・小さじ・カップで表示）
+- 手順ごとの写真・使う材料と量・動画の場面へのリンク
+- 星・メモ・作った記録
+- 買い物リスト、調理モード
+
+ページ本体 → [recipe-book/index.html](recipe-book/index.html)
