@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>わたしのレシピ帳</title>
-<meta name="claude:search" content="自分専用のレシピ帳アプリ。ChatGPTやWebサイト、YouTubeのレシピを貼り付けると、AIが材料と手順に整理して保存します。人数を変えると材料の量が計量スプーン・カップの単位で計算し直され、手順ごとの写真、星のおすすめ度、メモ、作った記録を残せます。料理ノート、クックブック、レシピ管理とも呼ばれるタイプのページです。">
+<meta name="claude:search" content="自分専用のレシピ帳アプリ。ChatGPTやWebサイト、YouTubeのレシピを貼り付けると、AIが材料と手順に整理して保存します。人数を変えると材料の量が計量スプーン・カップの単位で計算し直され、手順ごとの写真、星のおすすめ度、メモ、作った記録を残せます。複数レシピの材料をまとめる買い物リストと、手順を大きな文字で1つずつ表示する調理モード付き。料理ノート、クックブック、レシピ管理とも呼ばれます。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700&display=swap">
 <style>
@@ -117,6 +117,44 @@ label.f{display:block;font-size:14px;color:var(--mute);margin:14px 0 4px}
 .toast{position:fixed;left:50%;bottom:max(20px,env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:999px;z-index:10;font-size:15px}
 .toast[hidden]{display:none}
 @media (prefers-reduced-motion:no-preference){.card{transition:transform .15s}.card:active{transform:scale(.98)}}
+
+header.top .wrap{padding-block:14px 8px}
+.tabs{display:flex;gap:4px}
+.tabs a{color:#fff;text-decoration:none;padding:10px 16px;border-radius:14px 14px 0 0;font-weight:700;min-height:44px;display:inline-flex;align-items:center}
+.tabs a[aria-current=page]{background:var(--bg);color:var(--ink)}
+body.cooking header.top{display:none}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.acts .btn{flex:1 1 auto}
+.sl{list-style:none;margin:0;padding:0}
+.si{display:flex;align-items:center;gap:12px;padding:8px 0;border-bottom:1px dashed var(--line)}
+.si .sn{flex:1}
+.si .sn .meta{display:block}
+.si .sa{color:var(--redink);font-weight:700;margin-left:4px}
+.si.bought .sn b,.si.bought .sa{text-decoration:line-through;color:var(--mute)}
+.si.have{opacity:.75}
+.ck{position:relative;width:44px;height:44px;flex:none;display:grid;place-items:center;cursor:pointer}
+.ck input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}
+.ck .box{width:28px;height:28px;border-radius:8px;border:2px solid var(--mute);display:grid;place-items:center}
+.ck input:checked+.box{background:var(--red);border-color:var(--red)}
+.ck input:checked+.box::after{content:"";width:8px;height:14px;border:solid #fff;border-width:0 3px 3px 0;transform:translateY(-2px) rotate(45deg)}
+.ck input:focus-visible+.box{outline:3px solid var(--red);outline-offset:2px}
+.ckw{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;padding-top:max(10px,env(safe-area-inset-top,0px))}
+.ckbar{display:flex;align-items:center;gap:12px;padding:6px 0}
+.ckbar b{flex:1;font-family:"Zen Maru Gothic",sans-serif;font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ckp{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin:6px 0 18px}
+.ckp i{display:block;height:100%;background:var(--red)}
+.ckb{flex:1;padding-bottom:20px}
+.ckh{font-size:clamp(28px,6vw,40px);margin:4px 0 14px}
+.ckno{font:700 22px "Zen Maru Gothic",sans-serif;color:var(--redink);margin-bottom:8px}
+.ckno span{color:var(--mute);font-size:17px}
+.ckt{font-size:clamp(22px,5.4vw,30px);line-height:1.6;margin:0 0 16px}
+.cku{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.cku span{background:var(--sun);color:var(--sunink);border-radius:999px;padding:6px 12px;font-weight:600;font-size:16px}
+.ckl li label{display:flex;gap:12px;align-items:center;width:100%;min-height:44px;font-size:19px;cursor:pointer}
+.ckl input{width:26px;height:26px;accent-color:var(--red);flex:none}
+.ckl input:checked~span{text-decoration:line-through;color:var(--mute)}
+.ckn{position:sticky;bottom:0;display:flex;gap:10px;padding:12px 0 max(14px,env(safe-area-inset-bottom,0px));background:var(--bg);border-top:1.5px solid var(--line)}
+.ckn .btn{flex:1;min-height:56px;font-size:18px}
 </style>
 </head>
 <body>
@@ -125,6 +163,7 @@ label.f{display:block;font-size:14px;color:var(--mute);margin:14px 0 4px}
     <h1><a href="#">わたしのレシピ帳</a></h1>
     <a class="btn onred" href="#new" id="addBtn">＋ 追加</a>
   </div>
+  <nav class="wrap tabs" aria-label="画面"><a href="#" id="tabR">レシピ</a><a href="#shop" id="tabS">買い物リスト<span id="shopN"></span></a></nav>
 </header>
 <main id="view" class="wrap"><p class="prog">読み込んでいます…</p></main>
 <div class="ov" id="lb" hidden><img id="lbImg" alt="手順の写真"></div>
@@ -230,6 +269,14 @@ function route(){
 function render(){
   const h = route();
   document.getElementById('addBtn').hidden = h === 'new' || h.startsWith('edit-');
+  document.body.classList.toggle('cooking', h.startsWith('cook-'));
+  if (!h.startsWith('cook-')) letSleep();
+  document.getElementById('tabR').toggleAttribute('aria-current', h !== 'shop');
+  if (h !== 'shop') document.getElementById('tabR').setAttribute('aria-current','page');
+  document.getElementById('tabS').toggleAttribute('aria-current', h === 'shop');
+  if (h === 'shop') document.getElementById('tabS').setAttribute('aria-current','page');
+  if (h === 'shop') return renderShop();
+  if (h.startsWith('cook-')) return renderCook(h.slice(5));
   if (h === 'new') return renderNew();
   if (h.startsWith('edit-')) return renderEditor();
   if (h.startsWith('recipe-')) return renderRecipe(h.slice(7));
@@ -330,6 +377,10 @@ function renderRecipe(id){
     <h2>${esc(r.title)}</h2>
     <div class="meta">${esc(r.category||'')}${r.time?` ・ ${esc(r.time)}`:''}${logs.length?` ・ ${logs.length}回作った（最後 ${md(logs[0].date)}）`:''}</div>
     <div class="rate" role="group" aria-label="おすすめ度">${[1,2,3,4,5].map(n=>`<button data-r="${n}" class="${n<=(r.rating||0)?'on':''}" aria-label="星${n}">★</button>`).join('')}</div>
+    <div class="acts"><a class="btn main" href="#cook-${esc(r.id)}">調理モードで作る</a>${(()=>{ const s = inShop(r.id);
+      return !s ? `<button class="btn" id="toShop">買い物リストに入れる（${sel}人前）</button>`
+        : `<button class="btn" id="offShop">買い物リストから外す</button>${s !== sel ? `<button class="btn" id="toShop">${sel}人前で入れ直す</button>` : ''}`; })()}</div>
+    ${inShop(r.id) ? `<p class="meta"><a href="#shop">買い物リスト</a>に${inShop(r.id)}人前で入っています。</p>` : ''}
   </div>
   <section class="sec"><h3>材料 <div class="serv"><button id="sm" aria-label="減らす">−</button><b>${sel}人前</b><button id="sp" aria-label="増やす">＋</button></div></h3>
     ${base !== 2 || sel !== 2 ? `<p class="meta">元のレシピは${esc(base)}人前。量は人数に合わせて計算しています。</p>` : ''}
@@ -347,6 +398,8 @@ function renderRecipe(id){
     const n = +b.dataset.r, v = n === r.rating ? 0 : n;
     patchRecipe(id, {rating: v}).catch(() => toast('保存できませんでした'));
   });
+  const ts = V.querySelector('#toShop'); if (ts) ts.onclick = () => { ts.disabled = true; addToShop(byId(id), sel).then(() => toast('買い物リストに入れました')).catch(() => { ts.disabled = false; toast('入れられませんでした'); }); };
+  const os = V.querySelector('#offShop'); if (os) os.onclick = () => { os.disabled = true; removeFromShop(id).then(() => toast('買い物リストから外しました')).catch(() => { os.disabled = false; toast('外せませんでした'); }); };
   V.querySelector('#sm').onclick = () => { ui.serv[id] = Math.max(1, sel-1); renderRecipe(id); };
   V.querySelector('#sp').onclick = () => { ui.serv[id] = Math.min(20, sel+1); renderRecipe(id); };
   V.querySelectorAll('.pics button').forEach(b => b.onclick = () => { document.getElementById('lbImg').src = b.dataset.img; document.getElementById('lb').hidden = false; });
@@ -614,6 +667,209 @@ async function saveDraft(){
   }
 }
 
+/* ---------- shopping list ---------- */
+let shop = [], shopLoaded = false;
+const SEC = ['野菜・果物','肉・魚','卵・乳製品・豆腐','調味料・粉','その他'];
+const KW = [
+  [3, /鶏がら|ケチャップ|だしの素|顆粒|スープの素|ソース|マヨ|コンソメ/],
+  [2, /卵|たまご|玉子|牛乳|チーズ|バター|生クリーム|ヨーグルト|豆腐|厚揚げ|油揚げ|納豆|豆乳/],
+  [1, /肉|豚|牛|鶏|ひき|ミンチ|ベーコン|ハム|ソーセージ|ウインナー|鮭|さけ|サーモン|さば|鯖|ぶり|たら|鱈|えび|海老|いか|たこ|あさり|しらす|ちくわ|かまぼこ|魚|ツナ|まぐろ|刺身|ささみ/],
+  [0, /キャベツ|玉ねぎ|たまねぎ|玉葱|人参|にんじん|じゃがいも|ジャガイモ|ねぎ|ネギ|大根|もやし|ほうれん草|小松菜|ピーマン|なす|ナス|トマト|しめじ|えのき|しいたけ|椎茸|まいたけ|エリンギ|きのこ|にんにく|ニンニク|しょうが|生姜|白菜|ブロッコリー|レタス|きゅうり|かぼちゃ|ごぼう|れんこん|大葉|青じそ|ニラ|にら|レモン|アボカド|さつまいも|長芋|山芋|水菜|パプリカ|セロリ|オクラ|三つ葉|豆苗|りんご|バナナ|いちご|ズッキーニ|アスパラ|かぶ|春菊/],
+  [3, /醤油|しょうゆ|味噌|みそ|砂糖|塩|こしょう|胡椒|みりん|酒|酢|油|ケチャップ|だし|片栗粉|小麦粉|薄力粉|強力粉|パン粉|ごま|胡麻|はちみつ|オイスター|豆板醤|コチュジャン|ポン酢|めんつゆ|七味|一味|カレー|スパイス|わさび|からし|粉/]
+];
+function secOf(name, unit){
+  for (const [i, re] of KW) if (re.test(name)) return i;
+  return SP[unit] || NOAMT.includes(unit) ? 3 : 4;
+}
+const normName = n => String(n||'').replace(/[（(].*?[)）]/g,'').replace(/\s/g,'').trim();
+function hash(s){ let h = 0; for (const c of s) h = (h*31 + c.codePointAt(0)) >>> 0; return h.toString(36); }
+function partOf(ing, f){
+  const u = ing.unit || '', a = ing.amount;
+  if (a === null || a === undefined || a === '' || isNaN(+a)) return {q:null, u};
+  const v = +a * f;
+  if (SP[u]) return {q: v*SP[u], u: u === 'カップ' ? 'cup' : 'spoon'};
+  if (u === 'kg') return {q: v*1000, u:'g'};
+  if (u === 'cc') return {q: v, u:'ml'};
+  return {q: v, u};
+}
+function shopAmount(it){
+  const m = new Map();
+  for (const p of it.parts || []) {
+    const k = p.u === 'cup' ? 'spoon' : p.u;
+    const e = m.get(k) || {q:0, none:false, cup:false};
+    if (p.q == null) e.none = true; else e.q += p.q;
+    if (p.u === 'cup') e.cup = true;
+    m.set(k, e);
+  }
+  const out = [...m.entries()].map(([k,e]) => {
+    if (!e.q) return k;
+    if (k === 'spoon') return spoon(e.q, e.cup, false);
+    if (/^(g|ml)$/.test(k)) return metric(e.q) + k;
+    if (k === '合') return frac(e.q, Q) + '合';
+    return (e.q < .2 ? '1/8' : frac(e.q)) + k;
+  }).filter(Boolean);
+  if (it.manual) out.push(it.manual);
+  return out.join(' ＋ ');
+}
+function setShop(id, it){
+  const k = 'shop/' + id;
+  const p = (wq[k] || Promise.resolve()).then(() => db.collection('shop').doc(id).set(it));
+  wq[k] = p.catch(()=>{});
+  return p;
+}
+function delShop(id){
+  const k = 'shop/' + id;
+  const p = (wq[k] || Promise.resolve()).then(() => db.collection('shop').doc(id).delete());
+  wq[k] = p.catch(()=>{});
+  return p;
+}
+const shopBody = it => { const b = {...it}; delete b.id; return b; };
+function inShop(rid){
+  const p = shop.flatMap(i => i.parts || []).find(p => p.rid === rid);
+  return p ? (p.serv || 2) : 0;
+}
+async function addToShop(r, sel){
+  const f = sel / (+r.servings || 2), items = new Map();
+  for (const ing of r.ingredients || []) {
+    const nm = normName(ing.name) || ing.name;
+    if (!nm || /^(水|お湯|湯)$/.test(nm)) continue;
+    const id = 's' + hash(nm);
+    let it = items.get(id);
+    if (!it) {
+      const cur = shop.find(x => x.id === id);
+      it = cur ? clone(shopBody(cur)) : {name: nm, sec: secOf(nm, ing.unit), status: 'need', parts: [], manual: '', createdAt: Date.now()};
+      it.parts = (it.parts || []).filter(p => p.rid !== r.id);
+      if (it.status === 'bought') it.status = 'need';
+      items.set(id, it);
+    }
+    it.parts.push({rid: r.id, title: r.title, serv: sel, ...partOf(ing, f)});
+  }
+  await Promise.all([...items].map(([id, it]) => setShop(id, it)));
+}
+async function removeFromShop(rid){
+  const ops = [];
+  for (const it of shop) {
+    if (!(it.parts || []).some(p => p.rid === rid)) continue;
+    const b = clone(shopBody(it)); b.parts = b.parts.filter(p => p.rid !== rid);
+    ops.push(b.parts.length || b.manual ? setShop(it.id, b) : delShop(it.id));
+  }
+  await Promise.all(ops);
+}
+function updateShopCount(){
+  const n = shop.filter(i => i.status === 'need').length;
+  document.getElementById('shopN').textContent = n ? `（${n}）` : '';
+}
+function shopRow(it){
+  const from = [...new Set((it.parts||[]).map(p => p.title))].join('・');
+  const done = it.status === 'bought';
+  return `<li class="si ${esc(it.status)}" data-id="${esc(it.id)}">
+    <label class="ck"><input type="checkbox" data-buy ${done?'checked':''} aria-label="${esc(it.name)}を買った"><span class="box" aria-hidden="true"></span></label>
+    <div class="sn"><b>${esc(it.name)}</b> <span class="sa">${esc(shopAmount(it))}</span>${from?`<span class="meta">${esc(from)}</span>`:''}</div>
+    ${it.status === 'need' ? `<button class="btn small" data-have>家にある</button>` : it.status === 'have' ? `<button class="btn small" data-need>買う</button>` : ''}
+  </li>`;
+}
+function renderShop(){
+  if (!db) return renderNoDb();
+  if (!shopLoaded) { V.innerHTML = '<p class="prog">読み込んでいます…</p>'; return; }
+  const need = shop.filter(i => i.status === 'need'), bought = shop.filter(i => i.status === 'bought'), have = shop.filter(i => i.status === 'have');
+  const byName = (a,b) => a.name.localeCompare(b.name, 'ja');
+  const recs = [...new Map(shop.flatMap(i => i.parts||[]).map(p => [p.rid, p])).values()];
+  V.innerHTML = `<div class="head"><h2>買い物リスト</h2>
+    ${recs.length ? `<p class="meta">${recs.map(p => `<a href="#recipe-${esc(p.rid)}">${esc(p.title)}</a>（${esc(p.serv||2)}人前）`).join('、')}</p>` : ''}</div>
+    <form id="shAdd" class="row" autocomplete="off"><input type="text" id="shName" placeholder="追加する物（例：牛乳）" aria-label="追加する物"><input type="text" id="shAmt" placeholder="量（任意）" aria-label="量" style="flex:0 1 110px"><button class="btn main" style="flex:0 0 auto">追加</button></form>
+    ${!shop.length ? `<div class="empty">${POT}<h2>リストは空です</h2><p>レシピの画面で「買い物リストに入れる」を押すと、材料がここに入ります。</p></div>` : ''}
+    ${SEC.map((s, si) => { const xs = need.filter(i => (i.sec ?? 4) === si).sort(byName);
+      return xs.length ? `<section class="sec shs"><h3>${esc(s)}</h3><ul class="sl">${xs.map(shopRow).join('')}</ul></section>` : ''; }).join('')}
+    ${shop.length && !need.length ? '<p class="note">買う物はすべてそろいました。</p>' : ''}
+    ${bought.length ? `<section class="sec shs"><h3>買ったもの（${bought.length}）</h3><ul class="sl">${bought.sort(byName).map(shopRow).join('')}</ul></section>` : ''}
+    ${have.length ? `<section class="sec shs"><h3>家にあるもの（${have.length}）</h3><ul class="sl">${have.sort(byName).map(shopRow).join('')}</ul></section>` : ''}
+    ${shop.length ? `<div class="foot"><button class="btn" id="shClean">買ったもの・家にあるものを消す</button><button class="btn ghost" id="shAll">全部消す</button></div>` : ''}`;
+  const get = el => shop.find(i => i.id === el.closest('[data-id]').dataset.id);
+  const setStatus = (it, st) => { const b = clone(shopBody(it)); b.status = st; setShop(it.id, b).catch(() => toast('保存できませんでした')); };
+  V.querySelectorAll('[data-buy]').forEach(c => c.onchange = () => setStatus(get(c), c.checked ? 'bought' : 'need'));
+  V.querySelectorAll('[data-have]').forEach(b => b.onclick = () => setStatus(get(b), 'have'));
+  V.querySelectorAll('[data-need]').forEach(b => b.onclick = () => setStatus(get(b), 'need'));
+  V.querySelector('#shAdd').onsubmit = e => { e.preventDefault();
+    const nm = normName(V.querySelector('#shName').value) || V.querySelector('#shName').value.trim(), amt = V.querySelector('#shAmt').value.trim();
+    if (!nm) return;
+    const id = 's' + hash(nm), cur = shop.find(x => x.id === id);
+    const it = cur ? clone(shopBody(cur)) : {name: nm, sec: secOf(nm, ''), status: 'need', parts: [], manual: '', createdAt: Date.now()};
+    it.status = 'need'; if (amt) it.manual = it.manual ? it.manual + ' ＋ ' + amt : amt;
+    setShop(id, it).then(() => { V.querySelector('#shName').value = ''; V.querySelector('#shAmt').value = ''; V.querySelector('#shName').focus(); }).catch(() => toast('保存できませんでした'));
+  };
+  const cl = V.querySelector('#shClean');
+  if (cl) cl.onclick = () => Promise.all(shop.filter(i => i.status !== 'need').map(i => delShop(i.id))).catch(() => toast('消せませんでした'));
+  const al = V.querySelector('#shAll');
+  if (al) al.onclick = async () => { if (await ask('買い物リストを全部消しますか？')) Promise.all(shop.map(i => delShop(i.id))).catch(() => toast('消せませんでした')); };
+}
+addEventListener('claude:export', e => { if (route() === 'shop') e.detail.setRows('.shs', shop.map(i => ({'品名': i.name, '量': shopAmount(i), '売り場': SEC[i.sec ?? 4], '状態': {need:'買う', bought:'買った', have:'家にある'}[i.status] || '', 'レシピ': [...new Set((i.parts||[]).map(p=>p.title))].join('・')}))); });
+
+/* ---------- cooking mode ---------- */
+const cook = {id:'', i:0, checks:{}};
+let wake = null;
+async function keepAwake(){
+  try { if (!wake && navigator.wakeLock) { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => { wake = null; }); } } catch { wake = null; }
+}
+function letSleep(){ try { wake?.release(); } catch {} wake = null; }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && route().startsWith('cook-')) keepAwake(); });
+function renderCook(id){
+  const r = byId(id);
+  if (!loaded) { V.innerHTML = '<p class="prog">読み込んでいます…</p>'; return; }
+  if (!r) { V.innerHTML = '<p class="prog">このレシピは見つかりませんでした。</p><a class="btn" href="#">一覧へ戻る</a>'; return; }
+  if (cook.id !== id) { cook.id = id; cook.i = 0; cook.checks = {}; }
+  keepAwake();
+  const steps = r.steps || [], n = steps.length, last = n + 1;
+  cook.i = Math.max(0, Math.min(last, cook.i));
+  const sel = ui.serv[id] || 2, f = sel / (+r.servings || 2);
+  let body = '';
+  if (cook.i === 0) {
+    let g = null;
+    body = `<h2 class="ckh">材料をそろえる</h2>
+      <div class="row" style="margin-bottom:10px"><span class="meta" style="flex:1">そろえたものをタップ</span><div class="serv" style="margin:0;flex:0 0 auto"><button id="cm" aria-label="減らす">−</button><b>${sel}人前</b><button id="cp" aria-label="増やす">＋</button></div></div>
+      <ul class="ing ckl">${(r.ingredients||[]).map((ing,k) => { let head = '';
+        if ((ing.group||'') !== g) { g = ing.group||''; if (g) head = `<li class="grp">${esc(g)}</li>`; }
+        return head + `<li><label><input type="checkbox" data-k="${k}" ${cook.checks[k]?'checked':''}><span class="n">${esc(ing.name)}</span><span class="a">${esc(amountText(ing,f))}</span></label></li>`; }).join('')}</ul>`;
+  } else if (cook.i <= n) {
+    const s = steps[cook.i-1];
+    const used = (r.ingredients||[]).filter(ing => { const nm = normName(ing.name); return nm.length > 0 && s.text.includes(nm); });
+    body = `<div class="ckno">手順 ${cook.i}<span> / ${n}</span></div>
+      <p class="ckt">${esc(s.text)}</p>
+      ${used.length ? `<p class="cku">${used.map(ing => `<span>${esc(ing.name)} ${esc(amountText(ing,f))}</span>`).join('')}</p>` : ''}
+      ${(s.images||[]).length ? `<div class="pics">${s.images.map(im => `<button data-img="${esc(imgUrl(im))}" aria-label="写真を大きく見る"><img src="${esc(imgUrl(im))}" alt="手順${cook.i}の写真"></button>`).join('')}</div>` : ''}
+      ${r.videoUrl && s.t != null && s.t !== '' ? `<a class="vid" href="${esc(ytLink(r.videoUrl, s.t))}" target="_blank" rel="noopener">▶ 動画の ${esc(mmss(+s.t))} から見る</a>` : ''}`;
+  } else {
+    body = `<h2 class="ckh">できあがり！</h2><p class="meta">作った記録をつけておくと、あとで見返せます。</p>
+      <div class="rate" role="group" aria-label="おすすめ度">${[1,2,3,4,5].map(k=>`<button data-r="${k}" class="${k<=(r.rating||0)?'on':''}" aria-label="星${k}">★</button>`).join('')}</div>
+      <label class="f" for="ckT">ひとこと</label><input type="text" id="ckT" placeholder="例：少し薄めにしたらちょうど良かった">
+      <div class="row" style="margin-top:14px"><button class="btn main" id="ckLog">記録して終わる</button><a class="btn" href="#recipe-${esc(id)}" style="flex:0 0 auto">記録しない</a></div>`;
+  }
+  const pct = Math.round(cook.i / last * 100);
+  V.innerHTML = `<div class="ckw"><div class="ckbar"><a class="btn small" href="#recipe-${esc(id)}">✕ 終わる</a><b>${esc(r.title)}</b></div>
+    <div class="ckp"><i style="width:${pct}%"></i></div>
+    <div class="ckb" id="ckb">${body}</div>
+    <div class="ckn"><button class="btn" id="ckPrev" ${cook.i ? '' : 'disabled'}>← 前へ</button>${cook.i < last ? `<button class="btn main" id="ckNext">${cook.i === 0 ? '作り始める →' : cook.i === n ? '完成 →' : '次へ →'}</button>` : ''}</div></div>`;
+  const go = d => { cook.i += d; renderCook(id); scrollTo(0,0); };
+  V.querySelector('#ckPrev').onclick = () => go(-1);
+  const nx = V.querySelector('#ckNext'); if (nx) nx.onclick = () => go(1);
+  V.querySelectorAll('.ckl input').forEach(c => c.onchange = () => { cook.checks[c.dataset.k] = c.checked; });
+  const cm = V.querySelector('#cm'); if (cm) { cm.onclick = () => { ui.serv[id] = Math.max(1, sel-1); renderCook(id); }; V.querySelector('#cp').onclick = () => { ui.serv[id] = Math.min(20, sel+1); renderCook(id); }; }
+  V.querySelectorAll('.pics button').forEach(b => b.onclick = () => { document.getElementById('lbImg').src = b.dataset.img; document.getElementById('lb').hidden = false; });
+  V.querySelectorAll('.rate button').forEach(b => b.onclick = () => { const k = +b.dataset.r; patchRecipe(id, {rating: k === r.rating ? 0 : k}).catch(() => toast('保存できませんでした')); });
+  const lg = V.querySelector('#ckLog');
+  if (lg) lg.onclick = () => { const cur = byId(id); const t = V.querySelector('#ckT').value.trim();
+    patchRecipe(id, {logs: [...(cur.logs||[]).map(x=>({...x})), {date: today(), text: t, at: Date.now()}]})
+      .then(() => { toast('記録しました'); cook.id = ''; location.hash = 'recipe-' + id; }).catch(() => toast('保存できませんでした')); };
+  const box = V.querySelector('#ckb'); let sx = null;
+  box.ontouchstart = e => { sx = e.touches[0].clientX; };
+  box.ontouchend = e => { if (sx == null) return; const dx = e.changedTouches[0].clientX - sx; sx = null;
+    if (Math.abs(dx) > 70) { if (dx < 0 && cook.i < last) go(1); else if (dx > 0 && cook.i > 0) go(-1); } };
+}
+addEventListener('keydown', e => {
+  if (!route().startsWith('cook-') || /INPUT|TEXTAREA/.test(document.activeElement?.tagName)) return;
+  if (e.key === 'ArrowRight') V.querySelector('#ckNext')?.click();
+  if (e.key === 'ArrowLeft') V.querySelector('#ckPrev')?.click();
+});
+
 /* ---------- start ---------- */
 async function start(){
   render();
@@ -633,6 +889,15 @@ async function start(){
     if (h === '' ) return renderList();
     render();
   }, err => { clearTimeout(timer); loadErr = '読み込めませんでした。ページを開き直してください。'; loaded = !!recipes.length; render(); });
+  db.collection('shop').onSnapshot(snap => {
+    shop = snap.docs.map(d => ({id: d.id, ...d.data()}));
+    shopLoaded = true; updateShopCount();
+    const h = route();
+    if (h !== 'shop' && !h.startsWith('recipe-')) return;
+    const a = document.activeElement;
+    if (a && V.contains(a) && /INPUT|TEXTAREA|SELECT/.test(a.tagName) && a.type !== 'checkbox') { pendingRender = true; return; }
+    render();
+  }, () => { shopLoaded = true; });
 }
 function stripTmp(d){ const c = clone({...d, coverImg: d.coverImg && d.coverImg.tmp ? null : d.coverImg});
   c.steps.forEach(s => s.images = s.images.filter(i => !i.tmp)); return c; }
