@@ -102,6 +102,7 @@ label.f{display:block;font-size:14px;color:var(--mute);margin:14px 0 4px}
 .ed .th img{width:140px;height:100px;object-fit:cover}
 .ed .th .tb{display:flex}
 .ed .th .tb button{flex:1;border:0;background:none;height:44px;font-size:16px}
+.ed .th select{border:0;border-top:1.5px solid var(--line);border-radius:0;min-height:44px;font-size:14px;padding:6px}
 .ed .th.cover{border-color:var(--red)}
 .filebtn{position:relative;overflow:hidden}
 .filebtn input{position:absolute;inset:0;opacity:0;cursor:pointer;font-size:0}
@@ -273,6 +274,83 @@ async function shrink(file, max){
   } catch { return file; }
 }
 function addTmp(blob){ const k = newId(); tmpBlobs[k] = {blob, url: URL.createObjectURL(blob)}; return {tmp:k}; }
+
+/* ---------- スクショの中の写真を切り出す ---------- */
+async function findPhotos(blob){
+  const bmp = await createImageBitmap(blob);
+  const W = 240, s = W / bmp.width, H = Math.round(bmp.height * s);
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const g = cv.getContext('2d', {willReadFrequently:true}); g.drawImage(bmp, 0, 0, W, H);
+  const px = g.getImageData(0, 0, W, H).data;
+  const cnt = new Map();
+  for (let y = 0; y < H; y += 2) for (const x of [1, W-2]) { const i = (y*W+x)*4, k = (px[i]>>3)<<10|(px[i+1]>>3)<<5|(px[i+2]>>3); cnt.set(k, (cnt.get(k)||0)+1); }
+  let bk = 0, bn = -1; for (const [k,n] of cnt) if (n > bn) { bn = n; bk = k; }
+  const br = (bk>>10<<3)+4, bg = ((bk>>5&31)<<3)+4, bb = ((bk&31)<<3)+4;
+  if (bn < H * 0.25) return [];   // 背景が一色でない＝スクショではなく写真そのもの
+  const C = 3, cw = Math.floor(W/C), ch = Math.floor(H/C), dense = new Uint8Array(cw*ch);
+  for (let cy = 0; cy < ch; cy++) for (let cx = 0; cx < cw; cx++) {
+    let f = 0;
+    for (let yy = 0; yy < C; yy++) for (let xx = 0; xx < C; xx++) { const i = ((cy*C+yy)*W + cx*C+xx)*4;
+      if (Math.max(Math.abs(px[i]-br), Math.abs(px[i+1]-bg), Math.abs(px[i+2]-bb)) > 10) f++; }
+    dense[cy*cw+cx] = f >= C*C*0.6 ? 1 : 0;
+  }
+  const morph = (m, r, er) => { const o = new Uint8Array(cw*ch);
+    for (let y=0;y<ch;y++) for (let x=0;x<cw;x++) { let v = er ? 1 : 0;
+      for (let dy=-r;dy<=r && v===(er?1:0);dy++) for (let dx=-r;dx<=r;dx++) { const nx=x+dx, ny=y+dy;
+        const val = nx>=0&&ny>=0&&nx<cw&&ny<ch ? m[ny*cw+nx] : (er?1:0);
+        if (er && !val) { v=0; break; } if (!er && val) { v=1; break; } }
+      o[y*cw+x]=v; } return o; };
+  const clo = morph(morph(dense,3,true),3,false);   // 文字を消して、まとまった写真の部分だけ残す
+  const lab = new Int32Array(cw*ch), out = [];
+  for (let st = 0, n = 0; st < cw*ch; st++) {
+    if (!clo[st] || lab[st]) continue; n++;
+    let x0=cw,y0=ch,x1=0,y1=0; const q=[st]; lab[st]=n;
+    while (q.length) { const p=q.pop(), x=p%cw, y=(p-x)/cw; x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);
+      for (const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]) { const nx=x+dx, ny=y+dy; if (nx>=0&&ny>=0&&nx<cw&&ny<ch&&clo[ny*cw+nx]&&!lab[ny*cw+nx]) {lab[ny*cw+nx]=n;q.push(ny*cw+nx);} } }
+    const line = (ax, a0, a1, b) => { let f = 0; for (let a = a0; a <= a1; a++) f += ax ? dense[a*cw+b] : dense[b*cw+a]; return f / (a1-a0+1); };
+    for (let k = 0; k < 6 && y0 > 0 && line(0,x0,x1,y0-1) >= .6; k++) y0--;
+    for (let k = 0; k < 6 && y1 < ch-1 && line(0,x0,x1,y1+1) >= .6; k++) y1++;
+    for (let k = 0; k < 6 && x0 > 0 && line(1,y0,y1,x0-1) >= .6; k++) x0--;
+    for (let k = 0; k < 6 && x1 < cw-1 && line(1,y0,y1,x1+1) >= .6; k++) x1++;
+    const bw = x1-x0+1, bh = y1-y0+1; let fill = 0;
+    for (let y=y0;y<=y1;y++) for (let x=x0;x<=x1;x++) fill += dense[y*cw+x];
+    fill /= bw*bh;
+    const info = {x:x0/cw, y:y0/ch, w:bw/cw, h:bh/ch, fill:+fill.toFixed(2)};
+    if (bw < cw*0.15 || bh < cw*0.12 || bw/bh > 3 || bh/bw > 3 || fill < 0.7) continue;
+    if (y0 === 0 || y1 === ch-1) continue;   // 画面の端で切れている写真は使わない
+    out.push(info);
+  }
+  return out;
+}
+
+async function thumbSig(blob){
+  const bmp = await createImageBitmap(blob), cv = document.createElement('canvas'); cv.width = 16; cv.height = 16;
+  const g = cv.getContext('2d', {willReadFrequently:true}); g.drawImage(bmp, 0, 0, 16, 16);
+  const d = g.getImageData(0,0,16,16).data, v = [];
+  for (let i = 0; i < d.length; i += 4) v.push(d[i], d[i+1], d[i+2]);
+  return {v, r: bmp.width / bmp.height};
+}
+const sigDiff = (a, b) => a.v.reduce((n, x, k) => n + Math.abs(x - b.v[k]), 0) / a.v.length;
+async function cutPhotos(list){
+  const out = [], hs = [];
+  for (let i = 0; i < list.length; i++) {
+    const blob = tmpBlobs[list[i].tmp]?.blob; if (!blob) continue;
+    let boxes = []; try { boxes = await findPhotos(blob); } catch {}
+    if (boxes.some(b => b.w * b.h > .8)) continue;
+    boxes.sort((a,b) => a.y - b.y || a.x - b.x);
+    const bmp = boxes.length ? await createImageBitmap(blob) : null;
+    for (let j = 0; j < boxes.length && out.length < 12; j++) {
+      const b = boxes[j], cv = document.createElement('canvas');
+      const sx = Math.round(b.x*bmp.width), sy = Math.round(b.y*bmp.height), sw = Math.round(b.w*bmp.width), sh = Math.round(b.h*bmp.height);
+      cv.width = sw; cv.height = sh; cv.getContext('2d').drawImage(bmp, sx, sy, sw, sh, 0, 0, sw, sh);
+      const cb = await new Promise(r => cv.toBlob(r, 'image/jpeg', .85)); if (!cb) continue;
+      const hh = await thumbSig(cb);
+      if (hs.some(o => Math.abs(o.r - hh.r) < .15 * o.r && sigDiff(o, hh) < 40)) continue;   // 別のスクショに写っている同じ写真
+      hs.push(hh); out.push({im: addTmp(cb), src: i, n: j + 1});
+    }
+  }
+  return out;
+}
 
 /* ---------- routing ---------- */
 function route(){
@@ -478,7 +556,7 @@ function blankRecipe(){ return {id:'', title:'', category:'主菜', servings:2, 
 const PROMPT = `あなたは料理レシピを整理するアシスタントです。下の「入力」（ChatGPTの回答、Webサイトの文章、YouTubeの概要欄など）と添付画像から、レシピを1つ読み取り、日本語のJSONだけを返してください。説明文は不要です。
 
 出力の形（この形のJSONオブジェクト1つ）:
-{"title":"料理名","servings":2,"category":"主菜","tags":["鶏肉","玉ねぎ"],"time":"20分","ingredients":[{"name":"醤油","amount":1,"unit":"大さじ","group":"A","note":"","orig":"18g"}],"steps":[{"text":"手順の文","uses":["牛肉"],"images":[0],"t":null}],"cover":null}
+{"title":"料理名","servings":2,"category":"主菜","tags":["鶏肉","玉ねぎ"],"time":"20分","ingredients":[{"name":"醤油","amount":1,"unit":"大さじ","group":"A","note":"","orig":"18g"}],"steps":[{"text":"手順の文","uses":["牛肉"],"t":null}],"images":[{"i":0,"kind":"step","step":0}]}
 
 ルール:
 - 外国語のレシピは自然な日本語にする。
@@ -494,7 +572,14 @@ const PROMPT = `あなたは料理レシピを整理するアシスタントで�
 - steps: 元の手順の意味を変えずに、1手順1〜3文で分かりやすく。切り方の厚さや火加減、時間は省かない。
 - 手順の文には材料の分量を書かない（「牛肉120g」ではなく「牛肉」。分量は材料表から人数に合わせて表示する）。材料名は ingredients の name と同じ書き方にする。合わせ調味料は「A」のように group 名で書く。
 - uses: その手順で使う材料の name の配列（group で書いた材料は含めなくてよい）。
-- 画像は 0 から始まる番号で添付順に並んでいる。手順の様子が写っている画像は、その手順の images に番号を入れる。完成した料理の写真は cover に番号を入れる。レシピの文字が写ったスクショは読み取りに使い、images には入れない。
+- images: 添付画像（0 から始まる番号で添付順）の1枚ずつに、必ず判定を1つ付ける（画像がなければ空の配列）。
+  - kind "text": 文字が主に写っている画像。レシピの文章、材料表、Webページ・アプリ・チャットのスクショ、動画の字幕や説明の画面など。料理の写真が一部に入っていても、文字が多ければ "text"。読み取りにだけ使う。
+  - kind "step": 調理の途中の様子が画面の大部分に写っている写真（切った食材、焼いている鍋など）。step に、その様子に当たる手順の番号（steps 配列の 0 から数えた番号）を入れる。
+  - kind "finished": 完成した料理が画面の大部分に写っている写真。
+  - kind "other": どれにも当てはまらないもの、または判断に迷うもの。
+  - スクショから切り出した写真（下に一覧があるとき）: 元のスクショで、どの手順の見出しや文の横・すぐ上下にある写真かを見て、その手順の "step" にする。完成した料理に見えても、手順の横にあればその手順の "step"。手順と離れた大きな写真（タイトルの下など）は "finished"。
+  - 同じ手順に付ける写真は1枚まででよい。
+  - 迷ったら "text" か "other" にする。違う手順に付けるより、付けない方がよい。
 - t: YouTube の概要欄などに「1:23 キャベツを切る」のような時刻があれば、その手順の秒数（83）。なければ null。
 - 入力にレシピが見つからなければ {"error":"理由"} を返す。
 
@@ -505,21 +590,27 @@ async function runImport(){
   if (!txt && !importImgs.length) { prog.textContent = '文章を貼り付けるか、写真を選んでください。'; return; }
   let lim = null; try { lim = await sample.limits(); } catch {}
   const max = lim?.images?.maxCount || 0;
-  const send = importImgs.slice(0, max);
+  go.disabled = true;
+  let cuts = [];
+  if (max > importImgs.length) { prog.textContent = 'スクショの中の写真を探しています…'; try { cuts = await cutPhotos(importImgs); } catch {} }
+  const send = importImgs.slice(0, max), sentCuts = cuts.slice(0, Math.max(0, max - send.length));
   if (importImgs.length && !max) { prog.textContent = 'この画面では写真を AI に渡せません。文章だけで整理し、写真はあとで手順に付けてください。'; }
-  go.disabled = true; prog.textContent = '整理しています…（30秒〜1分ほどかかります）';
+  prog.textContent = '整理しています…（30秒〜1分ほどかかります）';
   const t0 = Date.now(); const tick = setInterval(() => { prog.textContent = `整理しています… ${Math.round((Date.now()-t0)/1000)}秒`; }, 1000);
   try {
-    const input = PROMPT + (txt.slice(0, 30000) || '（文章なし。画像から読み取ってください）') + (send.length ? `\n\n添付画像: ${send.length}枚（番号 0〜${send.length-1}）` : '');
-    const res = await sample.json(input, send.length ? {images: send.map(im => tmpBlobs[im.tmp].blob)} : {});
+    const all = [...send, ...sentCuts.map(c => c.im)];
+    const cutNote = sentCuts.length ? `\nそのうち 画像${send.length}〜${all.length-1} は、スクショの中の写真を切り出したものです:\n` + sentCuts.map((c,k) => `- 画像${send.length+k}: 画像${c.src} の中の、上から${c.n}番目の写真`).join('\n') : '';
+    const input = PROMPT + (txt.slice(0, 30000) || '（文章なし。画像から読み取ってください）') + (all.length ? `\n\n添付画像: ${all.length}枚（番号 0〜${all.length-1}）` + cutNote : '');
+    const res = await sample.json(input, all.length ? {images: all.map(im => tmpBlobs[im.tmp].blob)} : {});
     clearInterval(tick);
     if (!res || typeof res !== 'object' || res.error) { prog.textContent = 'レシピを読み取れませんでした' + (res?.error ? `：${res.error}` : '。') ; go.disabled = false; return; }
-    draft = fromAI(res, send, importImgs.slice(max));
+    draft = fromAI(res, all, [...importImgs.slice(max), ...cuts.slice(sentCuts.length).map(c => c.im)]);
     draft.sourceUrl = V.querySelector('#nSrc').value.trim(); draft.videoUrl = V.querySelector('#nVid').value.trim();
     importImgs = [];
     location.hash = 'edit-new';
   } catch (e) {
     clearInterval(tick); go.disabled = false;
+    for (const c of cuts) { URL.revokeObjectURL(tmpBlobs[c.im.tmp].url); delete tmpBlobs[c.im.tmp]; }
     const m = {not_granted:'AI の利用が許可されませんでした。「自分で入力」で登録できます。', rate_limited:'混み合っているか、利用上限に達しました。少し時間をおいて試してください。',
       invalid_json:'うまく整理できませんでした。もう一度「AI で整理する」を押してください。', image_rejected:'読み込めない写真があります。別の写真を選んでください。',
       prompt_too_large:'文章が長すぎます。レシピの部分だけを貼り付けてください。', refused:'この内容は整理できませんでした。'};
@@ -529,21 +620,26 @@ async function runImport(){
 function fromAI(o, sent, extra){
   const num = v => v === null || v === undefined || v === '' || isNaN(+v) ? '' : +v;
   const pick = i => Number.isInteger(+i) && sent[+i] ? sent[+i] : null;
-  const used = new Set();
-  const steps = (Array.isArray(o.steps) ? o.steps : []).map(s => {
-    const imgs = (Array.isArray(s?.images) ? s.images : []).map(pick).filter(x => x && !used.has(x) && used.add(x));
-    return {text: String(s?.text ?? s ?? ''), uses: (Array.isArray(s?.uses) ? s.uses : []).map(String).slice(0,30), images: imgs, t: num(s?.t)};
-  });
+  const steps = (Array.isArray(o.steps) ? o.steps : []).map(s =>
+    ({text: String(s?.text ?? s ?? ''), uses: (Array.isArray(s?.uses) ? s.uses : []).map(String).slice(0,30), images: [], t: num(s?.t)}));
   if (!steps.length) steps.push({text:'', images:[], t:''});
-  let cover = pick(o.cover);
-  if (cover && used.has(cover)) cover = null;
-  if (extra.length) steps[steps.length-1].images.push(...extra);
+  const seen = new Set(), spare = [];
+  let cover = null;
+  for (const e of Array.isArray(o.images) ? o.images : []) {
+    const im = pick(e?.i); if (!im || seen.has(im)) continue; seen.add(im);
+    const k = String(e?.kind || ''), st = Number.isInteger(+e?.step) ? +e.step : -1;
+    if (k === 'step' && st >= 0 && st < steps.length && !steps[st].images.length) steps[st].images.push(im);
+    else if (k === 'finished' && !cover) cover = im;
+    else spare.push(im);
+  }
+  for (const im of sent) if (!seen.has(im)) spare.push(im);
+  spare.push(...extra);
   return {
     id:'', title: String(o.title||'').slice(0,80), category: CATS.includes(o.category) ? o.category : 'その他',
     servings: +o.servings > 0 ? +o.servings : 2, tags: (Array.isArray(o.tags)?o.tags:[]).map(String).slice(0,6), time: String(o.time||''),
     ingredients: (Array.isArray(o.ingredients)?o.ingredients:[]).map(i => ({name:String(i?.name||''), amount: NOAMT.includes(i?.unit) ? '' : num(i?.amount),
       unit: String(i?.unit||''), group: String(i?.group||''), note: String(i?.note||''), orig: String(i?.orig||'')})),
-    steps, coverImg: cover, memo:'', rating:0, logs:[]
+    steps, coverImg: cover, spare, memo:'', rating:0, logs:[]
   };
 }
 
@@ -561,7 +657,7 @@ function renderEditor(){
   const allImgs = d.steps.flatMap(s => s.images);
   if (d.coverImg && !allImgs.some(x => sameImg(x, d.coverImg))) allImgs.unshift(d.coverImg);
   V.innerHTML = `<div class="ed"><div class="head"><a href="${d.id?'#recipe-'+esc(d.id):'#new'}" class="meta">← 戻る</a><h2>${d.id?'レシピを編集':'内容を確認して保存'}</h2></div>
-  ${d.id ? '' : '<p class="note">AI が整理した内容です。間違いがあれば直してから保存してください。</p>'}
+  ${d.id ? '' : `<p class="note">AI が整理した内容です。間違いがあれば直してから保存してください。${(d.spare||[]).length ? `<br>文字のスクショなど ${d.spare.length}枚は、読み取りにだけ使い、レシピには付けていません（いちばん下の「使っていない写真」）。` : ''}</p>`}
   <label class="f" for="eT">料理名</label><input type="text" id="eT" value="${esc(d.title)}">
   <div class="row"><div><label class="f" for="eC">分類</label><select id="eC">${CATS.map(c=>`<option ${c===d.category?'selected':''}>${c}</option>`).join('')}</select></div>
   <div><label class="f" for="eS">元レシピの人数</label><input type="number" id="eS" min="1" max="20" step="1" value="${esc(d.servings)}"></div>
@@ -592,6 +688,9 @@ function renderEditor(){
   <section class="sec"><h3>表紙の写真</h3>
     ${d.coverImg ? `<div class="thumbs"><div class="th cover"><img src="${esc(imgUrl(d.coverImg))}" alt="表紙"><div class="tb"><button id="eCR" aria-label="表紙を外す">✕ 外す</button></div></div></div>` : '<p class="meta">手順の写真の ☆ を押すと表紙になります。完成写真だけを表紙にすることもできます。</p>'}
     <span class="btn small filebtn" style="margin-top:8px">完成写真を選ぶ<input type="file" accept="image/*" id="eCF"></span></section>
+  ${(d.spare||[]).length ? `<section class="sec"><h3>使っていない写真</h3>
+    <p class="meta">AI がレシピに付けなかった写真です。付けたい写真は付け先を選んでください。ここに残った写真は保存されません。</p>
+    <div class="thumbs">${d.spare.map((im,j)=>`<div class="th"><img src="${esc(imgUrl(im))}" alt=""><select data-sp="${j}" aria-label="付け先"><option value="">付け先を選ぶ</option>${d.steps.map((_,k)=>`<option value="${k}">手順${k+1}</option>`).join('')}<option value="cover">表紙</option></select></div>`).join('')}</div></section>` : ''}
   <label class="f" for="eSrc">元のページの URL</label><input type="url" id="eSrc" value="${esc(d.sourceUrl||'')}" placeholder="https://">
   <div class="sticky"><div class="row"><button class="btn main" id="eSave">保存する</button></div><div class="prog" id="eProg"></div></div></div>`;
 
@@ -634,6 +733,11 @@ function renderEditor(){
     for (const f of inp.files) d.steps[k].images.push(addTmp(await shrink(f, 1600))); renderEditor(); });
   q('#eCF').onchange = async () => { const f = q('#eCF').files[0]; if (f) { d.coverImg = addTmp(await shrink(f, 1600)); renderEditor(); } };
   const cr = q('#eCR'); if (cr) cr.onclick = () => { d.coverImg = null; renderEditor(); };
+  V.querySelectorAll('[data-sp]').forEach(sel => sel.onchange = () => { const j = +sel.dataset.sp, v = sel.value; if (v === '') return;
+    const [im] = d.spare.splice(j, 1);
+    if (v === 'cover') { if (d.coverImg && d.coverImg.tmp && !d.steps.some(s => s.images.some(x => sameImg(x, d.coverImg)))) d.spare.push(d.coverImg); d.coverImg = im; }
+    else d.steps[+v].images.push(im);
+    renderEditor(); });
   q('#eSave').onclick = () => saveDraft();
 }
 function sameImg(a, b){ return !!a && !!b && ((a.id && a.id === b.id) || (a.tmp && a.tmp === b.tmp)); }
@@ -672,6 +776,7 @@ async function saveDraft(){
       for (const g of gone) await assets.delete(g).catch(()=>{});
     }
     for (const t of tmps) { URL.revokeObjectURL(tmpBlobs[t.tmp].url); delete tmpBlobs[t.tmp]; }
+    for (const im of d.spare || []) if (im.tmp && tmpBlobs[im.tmp]) { URL.revokeObjectURL(tmpBlobs[im.tmp].url); delete tmpBlobs[im.tmp]; }
     draft = null;
     location.hash = 'recipe-' + id;
     toast('保存しました');
@@ -952,7 +1057,7 @@ async function start(){
   }, () => { shopLoaded = true; });
 }
 function stripTmp(d){ const c = clone({...d, coverImg: d.coverImg && d.coverImg.tmp ? null : d.coverImg});
-  c.steps.forEach(s => s.images = s.images.filter(i => !i.tmp)); return c; }
+  c.steps.forEach(s => s.images = s.images.filter(i => !i.tmp)); c.spare = []; return c; }
 window.claude?.hot?.snapshot?.(() => ({draft: draft ? stripTmp(draft) : null}));
 V.addEventListener('focusout', () => setTimeout(() => {
   const a = document.activeElement;
