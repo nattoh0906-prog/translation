@@ -102,6 +102,7 @@ label.f{display:block;font-size:14px;color:var(--mute);margin:14px 0 4px}
 .ed .th img{width:140px;height:100px;object-fit:cover}
 .ed .th .tb{display:flex}
 .ed .th .tb button{flex:1;border:0;background:none;height:44px;font-size:16px}
+.aifix{background:var(--soft);border-radius:14px;padding:4px 14px;margin:12px 0}.aifix summary{font-weight:700;min-height:44px;display:flex;align-items:center;cursor:pointer}.aifix textarea{margin:4px 0 10px}.aifix .row{margin-bottom:10px}
 .ed .th select{border:0;border-top:1.5px solid var(--line);border-radius:0;min-height:44px;font-size:14px;padding:6px}
 .ed .th.cover{border-color:var(--red)}
 .filebtn{position:relative;overflow:hidden}
@@ -460,7 +461,7 @@ function renderRecipe(id){
     const orig = f === 1 && i.orig ? `<span class="o">元の表記：${esc(i.orig)}</span>` : '';
     return head + `<li><span class="n">${esc(i.name)}${i.note?` <span class="meta">（${esc(i.note)}）</span>`:''}</span><span class="a">${esc(amountText(i,f))}${orig}</span></li>`;
   }).join('');
-  const steps = (r.steps||[]).map((s,si) => `<li><div>${esc(cleanStep(r, s.text))}</div>${usesHTML(r, s, f, false)}
+  const steps = (r.steps||[]).map((s,si) => `<li><div>${esc(cleanStep(r, s.text, f))}</div>${usesHTML(r, s, f, false)}
     ${(s.images||[]).length ? `<div class="pics">${s.images.map(im=>`<button data-img="${esc(imgUrl(im))}" aria-label="写真を大きく見る"><img src="${esc(imgUrl(im))}" alt="手順${si+1}の写真" loading="lazy"></button>`).join('')}</div>` : ''}
     ${r.videoUrl && s.t != null && s.t !== '' ? `<a class="vid" href="${esc(ytLink(r.videoUrl, s.t))}" target="_blank" rel="noopener">▶ 動画の ${esc(mmss(+s.t))} から見る</a>` : ''}</li>`).join('');
   const src = safeLink(r.sourceUrl), vid = safeLink(r.videoUrl);
@@ -485,7 +486,7 @@ function renderRecipe(id){
     <ul class="log">${logs.map(l=>`<li><time>${md(l.date)}</time>${esc(l.text||'')}</li>`).join('') || '<li class="meta">まだ記録がありません</li>'}</ul>
     <div class="row"><input type="date" id="lgD" value="${today()}" aria-label="作った日" style="flex:0 1 170px"><input type="text" id="lgT" placeholder="ひとこと（例：家族に好評）" aria-label="ひとこと"><button class="btn main" id="lgAdd" style="flex:0 0 auto">記録する</button></div></section>
   ${src || vid ? `<section class="sec"><h3>元のレシピ</h3>${src?`<p><a href="${esc(src)}" target="_blank" rel="noopener">元のページを開く</a></p>`:''}${vid?`<p><a href="${esc(vid)}" target="_blank" rel="noopener">動画を開く</a></p>`:''}</section>` : ''}
-  <div class="foot"><a class="btn" href="#edit-${esc(r.id)}">編集する</a><button class="btn ghost" id="del">削除</button></div>`;
+  <div class="foot"><a class="btn" href="#edit-${esc(r.id)}">編集する</a>${sample ? `<a class="btn" href="#edit-${esc(r.id)}" id="aiFixBtn">AI に手直しを頼む</a>` : ''}<button class="btn ghost" id="del">削除</button></div>`;
 
   V.querySelectorAll('.rate button').forEach(b => b.onclick = () => {
     const n = +b.dataset.r, v = n === r.rating ? 0 : n;
@@ -644,11 +645,63 @@ function fromAI(o, sent, extra){
   };
 }
 
+/* ---------- AI に手直しを頼む ---------- */
+let aiFixOpen = false, aiFixNote = '', aiUndo = null;
+document.addEventListener('click', e => { if (e.target.closest('#aiFixBtn')) { aiFixOpen = true; aiFixNote = ''; } });
+const FIX_PROMPT = `あなたは料理レシピを手直しするアシスタントです。下の「今のレシピ」（JSON）を、「お願い」に合わせて直し、日本語のJSONだけを返してください。説明文は不要です。
+
+出力の形（この形のJSONオブジェクト1つ）:
+{"summary":"何を直したかを1文で","title":"料理名","servings":2,"category":"主菜","tags":["鶏肉"],"time":"20分","ingredients":[{"name":"醤油","amount":1,"unit":"大さじ","group":"","note":"","orig":""}],"steps":[{"from":0,"text":"手順の文","uses":["牛肉"],"t":null}]}
+
+ルール:
+- お願いに関係ないところは変えない（料理名・材料・分量・手順の文をそのまま残す）。
+- servings はそのまま。分量は servings の人数のまま書く。
+- 材料を足すときは、amount は数値（1/2 は 0.5）。unit は次から選ぶ: 大さじ, 小さじ, カップ, g, kg, ml, 個, 本, 枚, 片, かけ, 束, 袋, パック, 切れ, 合。「少々」「適量」「ひとつまみ」は amount を null、unit をその言葉にする。調味料は大さじ・小さじで書く。
+- 手順の文には材料の分量を書かない。材料名は ingredients の name と同じ書き方にする。合わせ調味料は group 名（A など）で書く。
+- steps の from: 今のレシピの手順をもとにした手順は、その手順の i の番号。新しく足した手順は null。手順を消すときは出力に入れない。
+- uses: その手順で使う材料の name の配列。
+- t: 今の手順にあれば、そのまま残す。
+- お願いがレシピの手直しでなければ {"error":"理由"} を返す。
+
+今のレシピ:
+`;
+async function aiFix(){
+  const d = draft, V2 = s => V.querySelector(s), req = V2('#eAiT').value.trim(), prog = V2('#eAiP'), go = V2('#eAiGo');
+  if (!req) { prog.textContent = 'どう直したいかを書いてください。'; return; }
+  const cur = {title:d.title, servings:d.servings, category:d.category, tags:d.tags||[], time:d.time||'',
+    ingredients:d.ingredients.filter(i => (i.name||'').trim()).map(i => ({name:i.name, amount:i.amount === '' ? null : i.amount, unit:i.unit||'', group:i.group||'', note:i.note||'', orig:i.orig||''})),
+    steps:d.steps.map((s,i) => ({i, text:s.text, uses:s.uses||[], t:s.t === '' ? null : s.t}))};
+  go.disabled = true; const t0 = Date.now();
+  const tick = setInterval(() => { prog.textContent = `手直ししています… ${Math.round((Date.now()-t0)/1000)}秒`; }, 1000);
+  prog.textContent = '手直ししています…';
+  try {
+    const o = await sample.json(FIX_PROMPT + JSON.stringify(cur) + '\n\nお願い:\n' + req.slice(0, 2000));
+    clearInterval(tick);
+    if (!o || typeof o !== 'object' || o.error || !Array.isArray(o.steps)) { go.disabled = false; prog.textContent = '手直しできませんでした' + (o?.error ? `：${o.error}` : '。'); return; }
+    const base = fromAI({...o, images: []}, [], []);
+    const used = new Set(), next = clone(d);
+    next.title = base.title || d.title; next.category = base.category; next.tags = base.tags.length ? base.tags : d.tags; next.time = base.time || d.time;
+    next.ingredients = base.ingredients.length ? base.ingredients : d.ingredients;
+    next.steps = base.steps.map((s, k) => { const fr = o.steps[k]?.from, n = Number.isInteger(+fr) && fr !== null ? +fr : -1;
+      const old = n >= 0 && n < d.steps.length && !used.has(n) ? d.steps[n] : null; if (old) used.add(n);
+      return {...s, images: old ? clone(old.images) : [], t: s.t === '' && old ? old.t : s.t}; });
+    d.steps.forEach((s, i) => { if (!used.has(i) && s.images.length) (next.spare = next.spare || []).push(...clone(s.images)); });
+    next.coverImg = d.coverImg;
+    aiUndo = d; draft = next;
+    aiFixNote = `AI が手直ししました${o.summary ? '：' + String(o.summary).slice(0, 120) : '。'} 確認して「保存する」を押すと反映されます（まだ保存していません）。`;
+    renderEditor(); scrollTo(0, 0);
+  } catch (e) {
+    clearInterval(tick); go.disabled = false;
+    prog.textContent = ({rate_limited:'混み合っているか、利用上限に達しました。少し時間をおいて試してください。', not_granted:'AI の利用が許可されませんでした。', invalid_json:'うまく手直しできませんでした。もう一度押してください。'})[e?.code] || '手直しできませんでした。もう一度試してください。';
+  }
+}
+
 /* ---------- editor ---------- */
 function renderEditor(){
   if (!db) return renderNoDb();
   const id = route().slice(5);
   if (!draft || (draft.id || 'new') !== id) {
+    aiUndo = null; if (!aiFixOpen) aiFixNote = '';
     if (id === 'new') { if (!draft) draft = blankRecipe(); }
     else { if (!loaded) { V.innerHTML = '<p class="prog">読み込んでいます…</p>'; return; }
       const r = byId(id); if (!r) { V.innerHTML = '<p class="prog">このレシピは見つかりませんでした。</p>'; return; }
@@ -658,7 +711,12 @@ function renderEditor(){
   const allImgs = d.steps.flatMap(s => s.images);
   if (d.coverImg && !allImgs.some(x => sameImg(x, d.coverImg))) allImgs.unshift(d.coverImg);
   V.innerHTML = `<div class="ed"><div class="head"><a href="${d.id?'#recipe-'+esc(d.id):'#new'}" class="meta">← 戻る</a><h2>${d.id?'レシピを編集':'内容を確認して保存'}</h2></div>
-  ${d.id ? '' : `<p class="note">AI が整理した内容です。間違いがあれば直してから保存してください。${(d.spare||[]).length ? `<br>文字のスクショなど ${d.spare.length}枚は、読み取りにだけ使い、レシピには付けていません（いちばん下の「使っていない写真」）。` : ''}</p>`}
+  ${aiFixNote ? `<p class="note">${esc(aiFixNote)}${aiUndo ? '<br><button class="btn small" id="eAiU" style="margin-top:8px">手直しを元に戻す</button>' : ''}</p>` : ''}
+  ${sample ? `<details class="aifix" id="eAi" ${aiFixOpen ? 'open' : ''}><summary>AI に手直しを頼む</summary>
+    <textarea id="eAiT" rows="2" placeholder="例：おにぎりにしたい（握って海苔を巻く手順を足す）"></textarea>
+    <div class="row"><button class="btn main" id="eAiGo">AI で手直しする</button></div>
+    <div class="prog" id="eAiP"></div></details>` : ''}
+  ${d.id || aiFixNote ? '' : `<p class="note">AI が整理した内容です。間違いがあれば直してから保存してください。${(d.spare||[]).length ? `<br>文字のスクショなど ${d.spare.length}枚は、読み取りにだけ使い、レシピには付けていません（いちばん下の「使っていない写真」）。` : ''}</p>`}
   <label class="f" for="eT">料理名</label><input type="text" id="eT" value="${esc(d.title)}">
   <div class="row"><div><label class="f" for="eC">分類</label><select id="eC">${CATS.map(c=>`<option ${c===d.category?'selected':''}>${c}</option>`).join('')}</select></div>
   <div><label class="f" for="eS">元レシピの人数</label><input type="number" id="eS" min="1" max="20" step="1" value="${esc(d.servings)}"></div>
@@ -739,7 +797,10 @@ function renderEditor(){
     if (v === 'cover') { if (d.coverImg && d.coverImg.tmp && !d.steps.some(s => s.images.some(x => sameImg(x, d.coverImg)))) d.spare.push(d.coverImg); d.coverImg = im; }
     else d.steps[+v].images.push(im);
     renderEditor(); });
-  q('#eSave').onclick = () => saveDraft();
+  q('#eSave').onclick = () => { aiFixNote = ''; aiUndo = null; saveDraft(); };
+  if (q('#eAiGo')) q('#eAiGo').onclick = () => aiFix();
+  if (q('#eAiU')) q('#eAiU').onclick = () => { draft = aiUndo; aiUndo = null; aiFixNote = ''; renderEditor(); };
+  if (aiFixOpen) { aiFixOpen = false; q('#eAi').scrollIntoView({block:'start'}); setTimeout(() => q('#eAiT')?.focus(), 50); }
 }
 function sameImg(a, b){ return !!a && !!b && ((a.id && a.id === b.id) || (a.tmp && a.tmp === b.tmp)); }
 
@@ -954,7 +1015,7 @@ function renderCook(id){
   } else if (cook.i <= n) {
     const s = steps[cook.i-1];
     body = `<div class="ckno">手順 ${cook.i}<span> / ${n}</span></div>
-      <p class="ckt">${esc(cleanStep(r, s.text))}</p>
+      <p class="ckt">${esc(cleanStep(r, s.text, f))}</p>
       ${usesHTML(r, s, f, true)}
       ${(s.images||[]).length ? `<div class="pics">${s.images.map(im => `<button data-img="${esc(imgUrl(im))}" aria-label="写真を大きく見る"><img src="${esc(imgUrl(im))}" alt="手順${cook.i}の写真"></button>`).join('')}</div>` : ''}
       ${r.videoUrl && s.t != null && s.t !== '' ? `<a class="vid" href="${esc(ytLink(r.videoUrl, s.t))}" target="_blank" rel="noopener">▶ 動画の ${esc(mmss(+s.t))} から見る</a>` : ''}`;
@@ -1016,8 +1077,9 @@ function stepUses(r, s){
   return {groups: groups.map(g => ({g, items: ings.filter(i => i.group === g)})), items};
 }
 const QTY = '\\s*[（(]?\\s*(?:大さじ|小さじ|カップ)?\\s*[0-9０-９]+(?:[.．/／][0-9０-９]+)?(?:と[0-9０-９]+[/／][0-9０-９]+)?\\s*(?:g|ｇ|kg|ml|mL|cc|個|本|枚|片|かけ|束|袋|パック|切れ|合|杯)?\\s*[)）]?';
-function cleanStep(r, text){
+function cleanStep(r, text, f = 1){
   let t = text || '';
+  if (f !== 1) t = t.replace(/([0-9０-９]+(?:[.．][0-9０-９]+)?)合/g, (m, n) => frac(+n.replace(/[０-９．]/g, c => c === '．' ? '.' : String.fromCharCode(c.charCodeAt(0) - 0xFEE0)) * f, Q) + '合');   // 「1合の目盛り」も人数に合わせる
   const ks = [...new Set((r.ingredients||[]).flatMap(i => keysOf(i.name)))].sort((a,b) => b.length - a.length);
   for (const k of ks) t = t.replace(new RegExp(`(${reEsc(k)})${QTY}`, 'g'), '$1');
   return t;
