@@ -363,10 +363,11 @@ function render(){
   document.getElementById('addBtn').hidden = h === 'new' || h.startsWith('edit-');
   document.body.classList.toggle('cooking', h.startsWith('cook-'));
   if (!h.startsWith('cook-')) letSleep();
-  document.getElementById('tabR').toggleAttribute('aria-current', h !== 'shop');
-  if (h !== 'shop') document.getElementById('tabR').setAttribute('aria-current','page');
-  document.getElementById('tabS').toggleAttribute('aria-current', h === 'shop');
-  if (h === 'shop') document.getElementById('tabS').setAttribute('aria-current','page');
+  const top = h === '' || h === 'shop', tR = document.getElementById('tabR'), tS = document.getElementById('tabS');
+  tR.textContent = top ? 'レシピ一覧' : '← レシピ一覧';   // 一覧・買い物リスト以外では「今いる場所」ではなく戻る道として出す
+  tR.toggleAttribute('aria-current', false); tS.toggleAttribute('aria-current', false);
+  if (h === '') tR.setAttribute('aria-current','page');
+  if (h === 'shop') tS.setAttribute('aria-current','page');
   if (h === 'shop') return renderShop();
   if (h.startsWith('cook-')) return renderCook(h.slice(5));
   if (h === 'new') return renderNew();
@@ -465,7 +466,7 @@ function renderRecipe(id){
   const src = safeLink(r.sourceUrl), vid = safeLink(r.videoUrl);
   V.innerHTML = `
   ${cover ? `<div class="hero"><img src="${esc(imgUrl(cover))}" alt="${esc(r.title)}"></div>` : ''}
-  <div class="head"><a href="#" class="btn small back">← レシピ一覧へ</a>
+  <div class="head">
     <h2>${esc(r.title)}</h2>
     <div class="meta">${esc(r.category||'')}${r.time?` ・ ${esc(r.time)}`:''}${logs.length?` ・ ${logs.length}回作った（最後 ${md(logs[0].date)}）`:''}</div>
     <div class="rate" role="group" aria-label="おすすめ度">${[1,2,3,4,5].map(n=>`<button data-r="${n}" class="${n<=(r.rating||0)?'on':''}" aria-label="星${n}">★</button>`).join('')}</div>
@@ -521,7 +522,7 @@ document.getElementById('lb').onclick = () => { document.getElementById('lb').hi
 let importImgs = [];   // {tmp}
 function renderNew(){
   if (!db) return renderNoDb();
-  V.innerHTML = `<div class="head"><a href="#" class="btn small back">← レシピ一覧へ</a><h2>レシピを追加</h2></div>
+  V.innerHTML = `<div class="head"><h2>レシピを追加</h2></div>
   <p class="meta">ChatGPT の回答、Web サイトの文章、YouTube の概要欄などをそのまま貼り付けてください。スクショや写真もまとめて選べます。AI が材料と手順に整理し、写真をどの手順のものか振り分けます。</p>
   <label class="f" for="nTxt">レシピの文章</label>
   <textarea id="nTxt" rows="9" placeholder="ここに貼り付け"></textarea>
