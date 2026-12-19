@@ -236,11 +236,11 @@ function spoon(ml, cup, tsp){
 function metric(v){ return v >= 100 ? Math.round(v/10)*10 : v >= 20 ? Math.round(v/5)*5 : v >= 1 ? Math.round(v) : Math.round(v*10)/10; }
 function amountText(ing, f){
   const u = ing.unit || '', a = ing.amount;
-  if (a === null || a === undefined || a === '' || isNaN(+a)) return u;
+  if (a === null || a === undefined || a === '' || isNaN(+a) || +a <= 0 || NOAMT.includes(u)) return u;
   const v = +a * f;
   if (SP[u]) return spoon(v * SP[u], u === 'カップ', u === '小さじ');
   if (u === 'kg') return v < 1 ? metric(v*1000)+'g' : (Math.round(v*100)/100)+'kg';
-  if (/^(g|ml|cc)$/i.test(u)) return metric(v) + u;
+  if (/^(g|ml|cc)$/i.test(u)) return (f === 1 ? Math.round(v*10)/10 : metric(v)) + u;   // 元の人数のときは丸めない
   if (u === '合') return frac(v, Q) + '合';
   if (v < .2) return (v >= .09 ? '1/8' : '少し') + u;
   return frac(v) + u;
