@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>わたしのレシピ帳</title>
 <meta name="claude:search" content="自分専用のレシピ帳アプリ。ChatGPTやWebサイト、YouTubeのレシピを貼り付けると、AIが材料と手順に整理して保存します。人数を変えると材料の量が計量スプーン・カップの単位で計算し直され、手順ごとの写真、星のおすすめ度、メモ、作った記録を残せます。複数レシピの材料をまとめる買い物リストと、手順を大きな文字で1つずつ表示する調理モード付き。料理ノート、クックブック、レシピ管理とも呼ばれます。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -118,11 +118,13 @@ label.f{display:block;font-size:14px;color:var(--mute);margin:14px 0 4px}
 .toast[hidden]{display:none}
 @media (prefers-reduced-motion:no-preference){.card{transition:transform .15s}.card:active{transform:scale(.98)}}
 
-header.top .wrap{padding-block:14px 8px}
-.tabs{display:flex;gap:4px}
+header.top .wrap{padding-block:14px 6px}
+nav.tabs{position:sticky;top:0;z-index:5;background:var(--red);box-shadow:0 1px 0 var(--red)}
+nav.tabs .wrap{display:flex;gap:4px;padding-top:6px}
 .tabs a{color:#fff;text-decoration:none;padding:10px 16px;border-radius:14px 14px 0 0;font-weight:700;min-height:44px;display:inline-flex;align-items:center}
 .tabs a[aria-current=page]{background:var(--bg);color:var(--ink)}
-body.cooking header.top{display:none}
+body.cooking header.top,body.cooking nav.tabs{display:none}
+.back{margin-bottom:4px}
 .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 .acts .btn{flex:1 1 auto}
 .sl{list-style:none;margin:0;padding:0}
@@ -175,8 +177,8 @@ body.cooking header.top{display:none}
     <h1><a href="#">わたしのレシピ帳</a></h1>
     <a class="btn onred" href="#new" id="addBtn">＋ 追加</a>
   </div>
-  <nav class="wrap tabs" aria-label="画面"><a href="#" id="tabR">レシピ</a><a href="#shop" id="tabS">買い物リスト<span id="shopN"></span></a></nav>
 </header>
+<nav class="tabs" aria-label="画面"><div class="wrap"><a href="#" id="tabR">レシピ一覧</a><a href="#shop" id="tabS">買い物リスト<span id="shopN"></span></a></div></nav>
 <main id="view" class="wrap"><p class="prog">読み込んでいます…</p></main>
 <div class="ov" id="lb" hidden><img id="lbImg" alt="手順の写真"></div>
 <div class="ov" id="cf" hidden><div class="dlg" role="dialog" aria-modal="true"><p id="cfMsg"></p><div class="row"><button class="btn" id="cfNo">やめる</button><button class="btn main" id="cfYes">削除する</button></div></div></div>
@@ -385,7 +387,7 @@ function renderRecipe(id){
   const src = safeLink(r.sourceUrl), vid = safeLink(r.videoUrl);
   V.innerHTML = `
   ${cover ? `<div class="hero"><img src="${esc(imgUrl(cover))}" alt="${esc(r.title)}"></div>` : ''}
-  <div class="head"><a href="#" class="meta">← 一覧</a>
+  <div class="head"><a href="#" class="btn small back">← レシピ一覧へ</a>
     <h2>${esc(r.title)}</h2>
     <div class="meta">${esc(r.category||'')}${r.time?` ・ ${esc(r.time)}`:''}${logs.length?` ・ ${logs.length}回作った（最後 ${md(logs[0].date)}）`:''}</div>
     <div class="rate" role="group" aria-label="おすすめ度">${[1,2,3,4,5].map(n=>`<button data-r="${n}" class="${n<=(r.rating||0)?'on':''}" aria-label="星${n}">★</button>`).join('')}</div>
@@ -441,7 +443,7 @@ document.getElementById('lb').onclick = () => { document.getElementById('lb').hi
 let importImgs = [];   // {tmp}
 function renderNew(){
   if (!db) return renderNoDb();
-  V.innerHTML = `<div class="head"><a href="#" class="meta">← 一覧</a><h2>レシピを追加</h2></div>
+  V.innerHTML = `<div class="head"><a href="#" class="btn small back">← レシピ一覧へ</a><h2>レシピを追加</h2></div>
   <p class="meta">ChatGPT の回答、Web サイトの文章、YouTube の概要欄などをそのまま貼り付けてください。スクショや写真もまとめて選べます。AI が材料と手順に整理し、写真をどの手順のものか振り分けます。</p>
   <label class="f" for="nTxt">レシピの文章</label>
   <textarea id="nTxt" rows="9" placeholder="ここに貼り付け"></textarea>
