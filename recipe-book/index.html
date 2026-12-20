@@ -587,7 +587,7 @@ const PROMPT = `あなたは料理レシピを整理するアシスタントで�
 - note は「みじん切り」「室温に戻す」など材料の補足。
 - steps: 元の手順の意味を変えずに、1手順1〜3文で分かりやすく。切り方の厚さや火加減、時間は省かない。
 - 手順の文には材料の分量を書かない（「牛肉120g」ではなく「牛肉」。分量は材料表から人数に合わせて表示する）。材料名は ingredients の name と同じ書き方にする。合わせ調味料は「A」のように group 名で書く。
-- uses: その手順で使う材料の name の配列（group で書いた材料は含めなくてよい）。
+- uses: その手順で実際に加える・切る・焼く・かけるなど、使う材料の name の配列（group で書いた材料は含めなくてよい）。「〜の味が濃いので」のように説明で名前が出るだけの材料は入れない。
 - images: 添付画像（0 から始まる番号で添付順）の1枚ずつに、必ず判定を1つ付ける（画像がなければ空の配列）。
   - kind "text": 文字が主に写っている画像。レシピの文章、材料表、Webページ・アプリ・チャットのスクショ、動画の字幕や説明の画面など。料理の写真が一部に入っていても、文字が多ければ "text"。読み取りにだけ使う。
   - kind "step": 調理の途中の様子が画面の大部分に写っている写真（切った食材、焼いている鍋など）。step に、その様子に当たる手順の番号（steps 配列の 0 から数えた番号）を入れる。
@@ -673,7 +673,7 @@ const FIX_PROMPT = `あなたは料理レシピを手直しするアシスタン
 - 材料を足すときは、amount は数値（1/2 は 0.5）。unit は次から選ぶ: 大さじ, 小さじ, カップ, g, kg, ml, 個, 本, 枚, 片, かけ, 束, 袋, パック, 切れ, 合, 杯, 膳, 缶, 粒。「少々」「適量」「ひとつまみ」は amount を null、unit をその言葉にする。どれにも当てはまらないときは amount を null、unit を空文字にし、元の書き方を note に書く（「その他」とは書かない）。調味料は大さじ・小さじで書く。ただしバター・チーズなど固形のものは g。
 - 手順の文には材料の分量を書かない。材料名は ingredients の name と同じ書き方にする。合わせ調味料は group 名（A など）で書く。
 - steps の from: 今のレシピの手順をもとにした手順は、その手順の i の番号。新しく足した手順は null。手順を消すときは出力に入れない。
-- uses: その手順で使う材料の name の配列。
+- uses: その手順で実際に使う材料の name の配列。説明で名前が出るだけの材料は入れない。
 - t: 今の手順にあれば、そのまま残す。
 - お願いがレシピの手直しでなければ {"error":"理由"} を返す。
 
@@ -1085,11 +1085,30 @@ function groupIn(text, g){
   if (/^[A-Za-z]$/.test(g)) return new RegExp(`(^|[^A-Za-zＡ-Ｚａ-ｚ])(${g}|${FW(g)})(?![A-Za-zＡ-Ｚａ-ｚ])`).test(text);
   return text.includes(g);
 }
+// 手順の文の中で、その材料を「使っている」書き方か。
+// 「牛タンシチューの味が濃い」「バターが溶けたら」「卵液」のように、説明や様子・別のものになった言葉は使っていない扱い。
+const NOT_USE = /^(?:[一-龥ァ-ヶー]|の|は|が|より|ほど|みたい|っぽ|らし)/;
+function usedAt(text, end, startsKey){
+  const rest = text.slice(end);
+  if (NOT_USE.test(rest) && !(/^[一-龥ァ-ヶー]/.test(rest) && startsKey(rest))) return false;
+  return true;
+}
+const ingKeys = r => [...new Set((r.ingredients||[]).flatMap(i => [String(i.name||'').trim(), ...keysOf(i.name)]).filter(Boolean))].sort((a,b) => b.length - a.length);
+function usedIn(text, keys, allKeys){
+  const sk = t => allKeys.some(k => t.startsWith(k));
+  let seen = false;
+  for (const k of keys) { let i = -1;
+    while ((i = text.indexOf(k, i + 1)) >= 0) { seen = true; if (usedAt(text, i + k.length, sk)) return 'used'; } }
+  return seen ? 'mention' : 'none';
+}
 function stepUses(r, s){
   const ings = r.ingredients || [], text = s.text || '', named = new Set((s.uses||[]).map(normName));
   const groups = [...new Set(ings.map(i => i.group).filter(Boolean))].filter(g => groupIn(text, g));
   const inG = i => i.group && groups.includes(i.group);
-  const items = ings.filter(i => !inG(i) && (named.has(normName(i.name)) || keysOf(i.name).some(k => text.includes(k))));
+  const all = ingKeys(r);
+  // 文の中で使っていれば入れる。AI が uses に挙げていても、文に説明として出てくるだけ（「〜の味が濃い」）なら入れない
+  const items = ings.filter(i => { if (inG(i)) return false; const u = usedIn(text, [String(i.name||'').trim(), ...keysOf(i.name)].filter(Boolean), all);
+    return u === 'used' || (u === 'none' && named.has(normName(i.name))); });
   return {groups: groups.map(g => ({g, items: ings.filter(i => i.group === g)})), items};
 }
 const QTY = '\\s*[（(]?\\s*(?:大さじ|小さじ|カップ)?\\s*[0-9０-９]+(?:[.．/／][0-9０-９]+)?(?:と[0-9０-９]+[/／][0-9０-９]+)?\\s*(?:g|ｇ|kg|ml|mL|cc|個|本|枚|片|かけ|束|袋|パック|切れ|合|杯)?\\s*[)）]?';
@@ -1110,8 +1129,7 @@ function hlStep(r, text){
   // 「卵液」「玉ねぎソース」のように、材料から別のものになった言葉には色を付けない（「バター醤油」のように次も材料なら付ける）
   const startsKey = t => ks.some(k => t.startsWith(k));
   while ((m = re.exec(text))) { if (!m[0]) { re.lastIndex++; continue; }
-    const rest = text.slice(m.index + m[0].length);
-    if (!/^[A-Za-zＡ-Ｚａ-ｚ]$/.test(m[0]) && /^[一-龥ァ-ヶー]/.test(rest) && !startsKey(rest)) continue;
+    if (!/^[A-Za-zＡ-Ｚａ-ｚ]$/.test(m[0]) && !usedAt(text, m.index + m[0].length, startsKey)) continue;
     out += esc(text.slice(last, m.index)) + `<b class="hl">${esc(m[0])}</b>`; last = m.index + m[0].length; }
   return out + esc(text.slice(last));
 }
