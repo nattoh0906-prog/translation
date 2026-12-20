@@ -191,7 +191,7 @@ body.cooking header.top,body.cooking nav.tabs{display:none}
 const V = document.getElementById('view');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const CATS = ['主菜','副菜','汁物','ご飯・麺','おつまみ','デザート','その他'];
-const UNITS = ['大さじ','小さじ','カップ','g','kg','ml','個','本','枚','片','かけ','束','袋','パック','切れ','合','少々','適量','ひとつまみ',''];
+const UNITS = ['大さじ','小さじ','カップ','g','kg','ml','個','本','枚','片','かけ','束','袋','パック','切れ','合','杯','膳','缶','粒','少々','適量','ひとつまみ',''];
 const SP = {'小さじ':5,'大さじ':15,'カップ':200};
 const NOAMT = ['少々','適量','ひとつまみ','お好みで'];
 
@@ -236,7 +236,8 @@ function spoon(ml, cup, tsp){
 }
 function metric(v){ return v >= 100 ? Math.round(v/10)*10 : v >= 20 ? Math.round(v/5)*5 : v >= 1 ? Math.round(v) : Math.round(v*10)/10; }
 function amountText(ing, f){
-  const u = ing.unit || '', a = ing.amount;
+  const u = ing.unit === 'その他' ? '' : (ing.unit || ''), a = ing.amount;
+  if (ing.unit === 'その他' && ing.orig) return f === 1 ? ing.orig : `${ing.orig}×${frac(f)}`;   // 単位が分からないものは元の書き方で
   if (a === null || a === undefined || a === '' || isNaN(+a) || +a <= 0 || NOAMT.includes(u)) return u;
   const v = +a * f;
   if (SP[u] && /バター|マーガリン/.test(ing.name || '') && u !== 'カップ') return metric(v * SP[u] * .8) + 'g';   // 固形は g の方が分かりやすい（大さじ1=12g）
@@ -459,8 +460,9 @@ function renderRecipe(id){
   const ings = (r.ingredients||[]).map(i => {
     let head = '';
     if ((i.group||'') !== g) { g = i.group||''; if (g) head = `<li class="grp">${esc(g)}</li>`; }
-    const orig = f === 1 && i.orig ? `<span class="o">元の表記：${esc(i.orig)}</span>` : '';
-    return head + `<li><span class="n">${esc(i.name)}${i.note?` <span class="meta">（${esc(i.note)}）</span>`:''}</span><span class="a">${esc(amountText(i,f))}${orig}</span></li>`;
+    const at = amountText(i,f), same = x => String(x||'').replace(/[\s約]/g,'') === at.replace(/\s/g,'');
+    const orig = f === 1 && i.orig && !same(i.orig) && i.orig !== i.note ? `<span class="o">元の表記：${esc(i.orig)}</span>` : '';
+    return head + `<li><span class="n">${esc(i.name)}${i.note && !(i.unit === 'その他' && i.note === i.orig) ?` <span class="meta">（${esc(i.note)}）</span>`:''}</span><span class="a">${esc(at)}${orig}</span></li>`;
   }).join('');
   const steps = (r.steps||[]).map((s,si) => `<li><div>${esc(cleanStep(r, s.text, f))}</div>${usesHTML(r, s, f, false)}
     ${(s.images||[]).length ? `<div class="pics">${s.images.map(im=>`<button data-img="${esc(imgUrl(im))}" aria-label="写真を大きく見る"><img src="${esc(imgUrl(im))}" alt="手順${si+1}の写真" loading="lazy"></button>`).join('')}</div>` : ''}
@@ -566,7 +568,7 @@ const PROMPT = `あなたは料理レシピを整理するアシスタントで�
 - servings: 元レシピの人数（数値）。書いていなければ2。分量は元レシピの人数のまま書く（換算しない）。
 - category: 次から1つ: 主菜, 副菜, 汁物, ご飯・麺, おつまみ, デザート, その他。
 - tags: 主な食材や特徴を2〜5個。
-- amount は数値（1/2 は 0.5）。unit は次から選ぶ: 大さじ, 小さじ, カップ, g, kg, ml, 個, 本, 枚, 片, かけ, 束, 袋, パック, 切れ, 合。「少々」「適量」「ひとつまみ」は amount を null、unit をその言葉にする。
+- amount は数値（1/2 は 0.5）。unit は次から選ぶ: 大さじ, 小さじ, カップ, g, kg, ml, 個, 本, 枚, 片, かけ, 束, 袋, パック, 切れ, 合, 杯, 膳, 缶, 粒。「少々」「適量」「ひとつまみ」は amount を null、unit をその言葉にする。どれにも当てはまらないときは amount を null、unit を空文字にし、元の書き方を note に書く（「その他」とは書かない）。
 - 調味料（醤油・砂糖・塩・みりん・酒・酢・味噌・油・片栗粉・小麦粉・マヨネーズ・ケチャップ・顆粒だし・鶏がらスープの素・はちみつ・ごまなど）は必ず「大さじ・小さじ」で書く。グラムやmlで書かれていたら換算し、元の表記を orig に残す。小さじ1/4単位に丸める。
   換算の目安（大さじ1あたり）: 醤油18g, みりん18g, 味噌18g, 塩18g(小さじ1=6g), 砂糖9g, 酒15g, 酢15g, 油12g, 片栗粉9g, 小麦粉9g, マヨネーズ12g, ケチャップ15g, はちみつ21g, ごま9g, 顆粒だし9g(小さじ1=3g), 鶏がらスープの素9g(小さじ1=3g)。液体は 15ml=大さじ1, 5ml=小さじ1。
 - バター・マーガリン・チーズなど固形のものは g で書く（大さじ・小さじにしない。目安: バター大さじ1=12g, 小さじ1=4g）。
@@ -658,7 +660,7 @@ const FIX_PROMPT = `あなたは料理レシピを手直しするアシスタン
 ルール:
 - お願いに関係ないところは変えない（料理名・材料・分量・手順の文をそのまま残す）。
 - servings はそのまま。分量は servings の人数のまま書く。
-- 材料を足すときは、amount は数値（1/2 は 0.5）。unit は次から選ぶ: 大さじ, 小さじ, カップ, g, kg, ml, 個, 本, 枚, 片, かけ, 束, 袋, パック, 切れ, 合。「少々」「適量」「ひとつまみ」は amount を null、unit をその言葉にする。調味料は大さじ・小さじで書く。ただしバター・チーズなど固形のものは g。
+- 材料を足すときは、amount は数値（1/2 は 0.5）。unit は次から選ぶ: 大さじ, 小さじ, カップ, g, kg, ml, 個, 本, 枚, 片, かけ, 束, 袋, パック, 切れ, 合, 杯, 膳, 缶, 粒。「少々」「適量」「ひとつまみ」は amount を null、unit をその言葉にする。どれにも当てはまらないときは amount を null、unit を空文字にし、元の書き方を note に書く（「その他」とは書かない）。調味料は大さじ・小さじで書く。ただしバター・チーズなど固形のものは g。
 - 手順の文には材料の分量を書かない。材料名は ingredients の name と同じ書き方にする。合わせ調味料は group 名（A など）で書く。
 - steps の from: 今のレシピの手順をもとにした手順は、その手順の i の番号。新しく足した手順は null。手順を消すときは出力に入れない。
 - uses: その手順で使う材料の name の配列。
@@ -869,6 +871,7 @@ function secOf(name, unit){
 const normName = n => String(n||'').replace(/[（(].*?[)）]/g,'').replace(/\s/g,'').trim();
 function hash(s){ let h = 0; for (const c of s) h = (h*31 + c.codePointAt(0)) >>> 0; return h.toString(36); }
 function partOf(ing, f){
+  if (ing.unit === 'その他') return {q:null, u: ing.orig ? (f === 1 ? ing.orig : `${ing.orig}×${frac(f)}`) : ''};
   const u = ing.unit || '', a = ing.amount;
   if (a === null || a === undefined || a === '' || isNaN(+a)) return {q:null, u};
   const v = +a * f;
