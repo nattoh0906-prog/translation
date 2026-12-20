@@ -152,6 +152,7 @@ body.cooking header.top,body.cooking nav.tabs{display:none}
 .ckno{font:700 22px "Zen Maru Gothic",sans-serif;color:var(--redink);margin-bottom:8px}
 .ckno span{color:var(--mute);font-size:17px}
 .ckt{font-size:clamp(22px,5.4vw,30px);line-height:1.6;margin:0 0 16px}
+.ckt .hl{color:var(--red);font-weight:700}
 .cku{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
 .cku span{background:var(--sun);color:var(--sunink);border-radius:999px;padding:6px 12px;font-weight:600;font-size:16px}
 .ckl li label{display:flex;gap:12px;align-items:center;width:100%;min-height:44px;font-size:19px;cursor:pointer}
@@ -1030,7 +1031,7 @@ function renderCook(id){
   } else if (cook.i <= n) {
     const s = steps[cook.i-1];
     body = `<div class="ckno">手順 ${cook.i}<span> / ${n}</span></div>
-      <p class="ckt">${esc(cleanStep(r, s.text, f))}</p>
+      <p class="ckt">${hlStep(r, cleanStep(r, s.text, f))}</p>
       ${usesHTML(r, s, f, true)}
       ${(s.images||[]).length ? `<div class="pics">${s.images.map(im => `<button data-img="${esc(imgUrl(im))}" aria-label="写真を大きく見る"><img src="${esc(imgUrl(im))}" alt="手順${cook.i}の写真"></button>`).join('')}</div>` : ''}
       ${r.videoUrl && s.t != null && s.t !== '' ? `<a class="vid" href="${esc(ytLink(r.videoUrl, s.t))}" target="_blank" rel="noopener">▶ 動画の ${esc(mmss(+s.t))} から見る</a>` : ''}`;
@@ -1098,6 +1099,21 @@ function cleanStep(r, text, f = 1){
   const ks = [...new Set((r.ingredients||[]).flatMap(i => keysOf(i.name)))].sort((a,b) => b.length - a.length);
   for (const k of ks) t = t.replace(new RegExp(`(${reEsc(k)})${QTY}`, 'g'), '$1');
   return t;
+}
+// 手順の文の中で、材料表にある材料名（と A などのグループ名）を色付きにする
+function hlStep(r, text){
+  const ks = [...new Set((r.ingredients||[]).flatMap(i => [String(i.name||'').trim(), ...keysOf(i.name)]).filter(k => k.length >= 1))].sort((a,b) => b.length - a.length);
+  const gs = [...new Set((r.ingredients||[]).map(i => String(i.group||'').trim()).filter(Boolean))].flatMap(g => /^[A-Za-z]$/.test(g) ? [g, FW(g)] : [g]);
+  const parts = [...ks.map(reEsc), ...gs.map(g => /^[A-Za-zＡ-Ｚａ-ｚ]$/.test(g) ? `(?<![A-Za-zＡ-Ｚａ-ｚ])${reEsc(g)}(?![A-Za-zＡ-Ｚａ-ｚ])` : reEsc(g))];
+  if (!parts.length) return esc(text);
+  const re = new RegExp(parts.join('|'), 'g'); let out = '', last = 0, m;
+  // 「卵液」「玉ねぎソース」のように、材料から別のものになった言葉には色を付けない（「バター醤油」のように次も材料なら付ける）
+  const startsKey = t => ks.some(k => t.startsWith(k));
+  while ((m = re.exec(text))) { if (!m[0]) { re.lastIndex++; continue; }
+    const rest = text.slice(m.index + m[0].length);
+    if (!/^[A-Za-zＡ-Ｚａ-ｚ]$/.test(m[0]) && /^[一-龥ァ-ヶー]/.test(rest) && !startsKey(rest)) continue;
+    out += esc(text.slice(last, m.index)) + `<b class="hl">${esc(m[0])}</b>`; last = m.index + m[0].length; }
+  return out + esc(text.slice(last));
 }
 function usesHTML(r, s, f, big){
   const u = stepUses(r, s);
