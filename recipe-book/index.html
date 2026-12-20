@@ -1104,11 +1104,15 @@ function cleanStep(r, text, f = 1){
 function hlStep(r, text){
   const ks = [...new Set((r.ingredients||[]).flatMap(i => [String(i.name||'').trim(), ...keysOf(i.name)]).filter(k => k.length >= 1))].sort((a,b) => b.length - a.length);
   const gs = [...new Set((r.ingredients||[]).map(i => String(i.group||'').trim()).filter(Boolean))].flatMap(g => /^[A-Za-z]$/.test(g) ? [g, FW(g)] : [g]);
-  const parts = [...ks.map(k => k.length === 1 ? `${reEsc(k)}(?![一-龥])` : reEsc(k)),   // 「卵液」の「卵」のような一部分は色を付けない
-    ...gs.map(g => /^[A-Za-zＡ-Ｚａ-ｚ]$/.test(g) ? `(?<![A-Za-zＡ-Ｚａ-ｚ])${reEsc(g)}(?![A-Za-zＡ-Ｚａ-ｚ])` : reEsc(g))];
+  const parts = [...ks.map(reEsc), ...gs.map(g => /^[A-Za-zＡ-Ｚａ-ｚ]$/.test(g) ? `(?<![A-Za-zＡ-Ｚａ-ｚ])${reEsc(g)}(?![A-Za-zＡ-Ｚａ-ｚ])` : reEsc(g))];
   if (!parts.length) return esc(text);
   const re = new RegExp(parts.join('|'), 'g'); let out = '', last = 0, m;
-  while ((m = re.exec(text))) { if (!m[0]) { re.lastIndex++; continue; } out += esc(text.slice(last, m.index)) + `<b class="hl">${esc(m[0])}</b>`; last = m.index + m[0].length; }
+  // 「卵液」「玉ねぎソース」のように、材料から別のものになった言葉には色を付けない（「バター醤油」のように次も材料なら付ける）
+  const startsKey = t => ks.some(k => t.startsWith(k));
+  while ((m = re.exec(text))) { if (!m[0]) { re.lastIndex++; continue; }
+    const rest = text.slice(m.index + m[0].length);
+    if (!/^[A-Za-zＡ-Ｚａ-ｚ]$/.test(m[0]) && /^[一-龥ァ-ヶー]/.test(rest) && !startsKey(rest)) continue;
+    out += esc(text.slice(last, m.index)) + `<b class="hl">${esc(m[0])}</b>`; last = m.index + m[0].length; }
   return out + esc(text.slice(last));
 }
 function usesHTML(r, s, f, big){
