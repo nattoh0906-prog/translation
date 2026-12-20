@@ -235,6 +235,15 @@ function spoon(ml, cup, tsp){
   return `大さじ${tb}と小さじ${frac(rem/5, Q)}`;
 }
 function metric(v){ return v >= 100 ? Math.round(v/10)*10 : v >= 20 ? Math.round(v/5)*5 : v >= 1 ? Math.round(v) : Math.round(v*10)/10; }
+// 補足の中の量（「茶碗1杯強」「7〜8g」）も人数に合わせる。cm や分などは変えない
+function noteText(i, f){
+  const n = String(i.note || ''); if (!n || f === 1) return n;
+  const U = '(杯|膳|g|ｇ|kg|ml|mL|cc|個|本|枚|合|パック|袋|切れ|片|かけ|人分|人前|玉|株|缶)';
+  const sc = x => frac(+x * f, Q);
+  return n.replace(new RegExp(`(\\d+(?:\\.\\d+)?)\\s*([〜~～\\-ー])\\s*(\\d+(?:\\.\\d+)?)\\s*${U}`, 'g'), (m, a, t, b, u) => `${sc(a)}${t}${sc(b)}${u}`)
+          .replace(new RegExp(`(?<![\\d.〜~～\\-ー])(\\d+(?:\\.\\d+)?)\\s*${U}`, 'g'), (m, a, u) => `${sc(a)}${u}`);
+}
+const noteHTML = (i, f) => { const t = noteText(i, f); return t ? ` <span class="meta">（${esc(t)}）</span>` : ''; };
 function amountText(ing, f){
   const u = ing.unit === 'その他' ? '' : (ing.unit || ''), a = ing.amount;
   if (ing.unit === 'その他' && ing.orig) return f === 1 ? ing.orig : `${ing.orig}×${frac(f)}`;   // 単位が分からないものは元の書き方で
@@ -462,7 +471,7 @@ function renderRecipe(id){
     if ((i.group||'') !== g) { g = i.group||''; if (g) head = `<li class="grp">${esc(g)}</li>`; }
     const at = amountText(i,f), same = x => String(x||'').replace(/[\s約]/g,'') === at.replace(/\s/g,'');
     const orig = f === 1 && i.orig && !same(i.orig) && i.orig !== i.note ? `<span class="o">元の表記：${esc(i.orig)}</span>` : '';
-    return head + `<li><span class="n">${esc(i.name)}${i.note && !(i.unit === 'その他' && i.note === i.orig) ?` <span class="meta">（${esc(i.note)}）</span>`:''}</span><span class="a">${esc(at)}${orig}</span></li>`;
+    return head + `<li><span class="n">${esc(i.name)}${i.unit === 'その他' && i.note === i.orig ? '' : noteHTML(i, f)}</span><span class="a">${esc(at)}${orig}</span></li>`;
   }).join('');
   const steps = (r.steps||[]).map((s,si) => `<li><div>${esc(cleanStep(r, s.text, f))}</div>${usesHTML(r, s, f, false)}
     ${(s.images||[]).length ? `<div class="pics">${s.images.map(im=>`<button data-img="${esc(imgUrl(im))}" aria-label="写真を大きく見る"><img src="${esc(imgUrl(im))}" alt="手順${si+1}の写真" loading="lazy"></button>`).join('')}</div>` : ''}
@@ -1017,7 +1026,7 @@ function renderCook(id){
       <div class="row" style="margin-bottom:10px"><span class="meta" style="flex:1">そろえたものをタップ</span><div class="serv" style="margin:0;flex:0 0 auto"><button id="cm" aria-label="減らす">−</button><b>${sel}人前</b><button id="cp" aria-label="増やす">＋</button></div></div>
       <ul class="ing ckl">${(r.ingredients||[]).map((ing,k) => { let head = '';
         if ((ing.group||'') !== g) { g = ing.group||''; if (g) head = `<li class="grp">${esc(g)}</li>`; }
-        return head + `<li><label><input type="checkbox" data-k="${k}" ${cook.checks[k]?'checked':''}><span class="n">${esc(ing.name)}</span><span class="a">${esc(amountText(ing,f))}</span></label></li>`; }).join('')}</ul>`;
+        return head + `<li><label><input type="checkbox" data-k="${k}" ${cook.checks[k]?'checked':''}><span class="n">${esc(ing.name)}${ing.unit === 'その他' ? '' : noteHTML(ing, f)}</span><span class="a">${esc(amountText(ing,f))}</span></label></li>`; }).join('')}</ul>`;
   } else if (cook.i <= n) {
     const s = steps[cook.i-1];
     body = `<div class="ckno">手順 ${cook.i}<span> / ${n}</span></div>
@@ -1093,7 +1102,7 @@ function cleanStep(r, text, f = 1){
 function usesHTML(r, s, f, big){
   const u = stepUses(r, s);
   if (!u.groups.length && !u.items.length) return '';
-  const one = i => `<span>${esc(i.name)} <b>${esc(amountText(i, f))}</b></span>`;
+  const one = i => `<span>${esc(i.name)} <b>${esc(amountText(i, f))}</b>${i.note && i.unit !== 'その他' ? `<small>（${esc(noteText(i, f))}）</small>` : ''}</span>`;
   return `<div class="${big ? 'cku' : 'uses'}">${u.groups.map(x => `<div class="ugrp"><em>${esc(x.g)}</em>${x.items.map(one).join('')}</div>`).join('')}${u.items.length ? `<div class="uitems">${u.items.map(one).join('')}</div>` : ''}</div>`;
 }
 /* ---------- start ---------- */
