@@ -1077,6 +1077,8 @@ function keysOf(name){
   const ks = new Set([n]);
   const base = n.replace(/(こま切れ|細切れ|切り落とし|薄切り|厚切り|ひき|挽き|合い挽き|バラ|もも|むね|ロース|肩|ブロック|スライス|チューブ|すりおろし)/g, '');
   if (base.length >= 2 && base !== n) ks.add(base);
+  // 「乾燥パン粉」「有塩バター」「冷凍枝豆」→ 手順では「パン粉」「バター」「枝豆」と書かれることが多い
+  for (const k of [...ks]) { const b2 = k.replace(/^(?:乾燥|有塩|無塩|食塩不使用|冷凍|市販の?|お好みの|粗挽き|あらびき|生(?=[ァ-ヶ]))+/, ''); if (b2.length >= 2 && b2 !== k) ks.add(b2); }
   for (const k of [...ks]) for (const g of SYN) { const w = g.find(x => k.includes(x)); if (w) g.forEach(x => ks.add(k.replace(w, x))); }
   return [...ks].sort((a,b) => b.length - a.length);
 }
@@ -1087,7 +1089,7 @@ function groupIn(text, g){
 }
 // 手順の文の中で、その材料を「使っている」書き方か。
 // 「牛タンシチューの味が濃い」「バターが溶けたら」「卵液」のように、説明や様子・別のものになった言葉は使っていない扱い。
-const NOT_USE = /^(?:[一-龥ァ-ヶー]|の|は|が|より|ほど|みたい|っぽ|らし)/;
+const NOT_USE = /^(?:[一-龥ァ-ヶー]|の(?!順)|は|が|より|ほど|みたい|っぽ|らし)/;   // 「バターの順に載せる」は使う
 function usedAt(text, end, startsKey){
   const rest = text.slice(end);
   if (NOT_USE.test(rest) && !(/^[一-龥ァ-ヶー]/.test(rest) && startsKey(rest))) return false;
@@ -1118,8 +1120,20 @@ const QTY = '\\s*[（(]?\\s*(?:大さじ|小さじ|カップ)?\\s*[0-9０-９]+(
 function cleanStep(r, text, f = 1){
   let t = text || '';
   if (f !== 1) t = t.replace(/([0-9０-９]+(?:[.．][0-9０-９]+)?)合/g, (m, n) => frac(+n.replace(/[０-９．]/g, c => c === '．' ? '.' : String.fromCharCode(c.charCodeAt(0) - 0xFEE0)) * f, Q) + '合');   // 「1合の目盛り」も人数に合わせる
-  const ks = [...new Set((r.ingredients||[]).flatMap(i => keysOf(i.name)))].sort((a,b) => b.length - a.length);
-  for (const k of ks) t = t.replace(new RegExp(`(${reEsc(k)})${QTY}`, 'g'), '$1');
+  const kmap = new Map(); for (const i of r.ingredients||[]) for (const k of keysOf(i.name)) if (!kmap.has(k)) kmap.set(k, i);
+  const ks = [...kmap.keys()].sort((a,b) => b.length - a.length);
+  const z2h = x => x.replace(/[０-９．／]/g, c => c === '．' ? '.' : c === '／' ? '/' : String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
+  const numOf = q => { const m = /(\d+(?:\.\d+)?)(?:\/(\d+))?(?:と(\d+)\/(\d+))?/.exec(z2h(q)); if (!m) return null;
+    let v = m[2] ? m[1] / m[2] : +m[1]; if (m[3]) v += m[3] / m[4]; return v; };
+  // 材料表と同じ量なら消す（人数に合わせた量は下に出る）。一部だけ使う量（「バター5g」）は残し、人数に合わせて直す
+  for (const k of ks) t = t.replace(new RegExp(`(${reEsc(k)})(${QTY})`, 'g'), (m, name, q) => {
+    const v = numOf(q), ing = kmap.get(k);
+    if (v == null || !q.trim()) return name;
+    if (ing && ing.amount !== '' && ing.amount != null && Math.abs(+ing.amount - v) < 1e-6) return name;
+    if (f === 1) return m;
+    const u = (/(g|ｇ|kg|ml|mL|cc)\s*[)）]?\s*$/.exec(q) || [])[1];
+    return name + q.replace(/[0-9０-９]+(?:[.．/／][0-9０-９]+)?(?:と[0-9０-９]+[/／][0-9０-９]+)?/, () => u ? String(metric(v * f)) : frac(v * f, Q));
+  });
   return t;
 }
 // 手順の文の中で、材料表にある材料名（と A などのグループ名）を色付きにする
