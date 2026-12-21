@@ -1096,10 +1096,10 @@ function usedAt(text, end, startsKey){
 const ingKeys = r => [...new Set((r.ingredients||[]).flatMap(i => [String(i.name||'').trim(), ...keysOf(i.name)]).filter(Boolean))].sort((a,b) => b.length - a.length);
 function usedIn(text, keys, allKeys){
   const sk = t => allKeys.some(k => t.startsWith(k));
-  let seen = false;
+  let seen = false, at = Infinity;
   for (const k of keys) { let i = -1;
-    while ((i = text.indexOf(k, i + 1)) >= 0) { seen = true; if (usedAt(text, i + k.length, sk)) return 'used'; } }
-  return seen ? 'mention' : 'none';
+    while ((i = text.indexOf(k, i + 1)) >= 0) { seen = true; if (i < at && usedAt(text, i + k.length, sk)) at = i; } }
+  return at < Infinity ? {u:'used', at} : {u: seen ? 'mention' : 'none', at: Infinity};
 }
 function stepUses(r, s){
   const ings = r.ingredients || [], text = s.text || '', named = new Set((s.uses||[]).map(normName));
@@ -1107,9 +1107,12 @@ function stepUses(r, s){
   const inG = i => i.group && groups.includes(i.group);
   const all = ingKeys(r);
   // 文の中で使っていれば入れる。AI が uses に挙げていても、文に説明として出てくるだけ（「〜の味が濃い」）なら入れない
-  const items = ings.filter(i => { if (inG(i)) return false; const u = usedIn(text, [String(i.name||'').trim(), ...keysOf(i.name)].filter(Boolean), all);
-    return u === 'used' || (u === 'none' && named.has(normName(i.name))); });
-  return {groups: groups.map(g => ({g, items: ings.filter(i => i.group === g)})), items};
+  const items = ings.map(i => { if (inG(i)) return null; const r1 = usedIn(text, [String(i.name||'').trim(), ...keysOf(i.name)].filter(Boolean), all);
+    return r1.u === 'used' || (r1.u === 'none' && named.has(normName(i.name))) ? {i, at: r1.at} : null; }).filter(Boolean);
+  const gAt = g => { const m = /^[A-Za-z]$/.test(g) ? new RegExp(`(?<![A-Za-zＡ-Ｚａ-ｚ])(${g}|${FW(g)})(?![A-Za-zＡ-Ｚａ-ｚ])`).exec(text) : null; return m ? m.index : text.indexOf(g); };
+  // 手順の文に出てくる順に並べる（文に出てこないものは最後）
+  const order = [...groups.map(g => ({g, items: ings.filter(i => i.group === g), at: gAt(g)})), ...items].sort((a, b) => a.at === b.at ? 0 : a.at < b.at ? -1 : 1);
+  return {groups: groups.map(g => ({g, items: ings.filter(i => i.group === g)})), items: items.map(x => x.i), order};
 }
 const QTY = '\\s*[（(]?\\s*(?:大さじ|小さじ|カップ)?\\s*[0-9０-９]+(?:[.．/／][0-9０-９]+)?(?:と[0-9０-９]+[/／][0-9０-９]+)?\\s*(?:g|ｇ|kg|ml|mL|cc|個|本|枚|片|かけ|束|袋|パック|切れ|合|杯)?\\s*[)）]?';
 function cleanStep(r, text, f = 1){
@@ -1137,7 +1140,11 @@ function usesHTML(r, s, f, big){
   const u = stepUses(r, s);
   if (!u.groups.length && !u.items.length) return '';
   const one = i => `<span>${esc(i.name)} <b>${esc(amountText(i, f))}</b>${i.note && i.unit !== 'その他' ? `<small>（${esc(noteText(i, f))}）</small>` : ''}</span>`;
-  return `<div class="${big ? 'cku' : 'uses'}">${u.groups.map(x => `<div class="ugrp"><em>${esc(x.g)}</em>${x.items.map(one).join('')}</div>`).join('')}${u.items.length ? `<div class="uitems">${u.items.map(one).join('')}</div>` : ''}</div>`;
+  let h = '', run = [];
+  const flush = () => { if (run.length) h += `<div class="uitems">${run.map(one).join('')}</div>`; run = []; };
+  for (const x of u.order) { if (x.g) { flush(); h += `<div class="ugrp"><em>${esc(x.g)}</em>${x.items.map(one).join('')}</div>`; } else run.push(x.i); }
+  flush();
+  return `<div class="${big ? 'cku' : 'uses'}">${h}</div>`;
 }
 /* ---------- start ---------- */
 async function start(){
